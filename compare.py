@@ -85,7 +85,13 @@ def build(cfg, state, v, data, fx):
         else:
             say = f"끝난 거래 {n - n0}번" + ("" if act is None else f" · 매매 손익 {act - act0:+,}원") + (f" · {begin}부터" if begin != since else "")
             enough = n - n0 >= NEED_TRADES or k in ("mix", "trend", "wall")
-        rows.append({"key": k, "name": name, "ret": pct(ret), "index": pct(now[kind]), "gap": round(pct(ret) - pct(now[kind]), 2),
+        if k in state["books"]:
+            cash = sum(state["books"][k]["cash"].values()) / v["books"][k]["stats"]["equity"]
+        elif k == "long":
+            cash = 1 - sum(p["qty"] * p["last"] for p in state["long"]["stocks"]) / (e[-1][1] if e else UNIT)
+        else:
+            cash = 1 - v[k]["stock"] / v[k]["now"]
+        rows.append({"key": k, "cash": round(min(max(cash, 0), 1) * 100), "name": name, "ret": pct(ret), "index": pct(now[kind]), "gap": round(pct(ret) - pct(now[kind]), 2),
                      "kind": "코스피200" if kind == "kr" else "지수 반반", "mdd": round(drop * 100, 2), "say": say, "enough": enough, "path": path})
     now = index(cfg, data, c["last"], last, fx)
     rows.sort(key=lambda r: -r["gap"])
@@ -93,19 +99,21 @@ def build(cfg, state, v, data, fx):
     ix = {d: at(d) for d in days}
     line = [[since, UNIT]] + [[d, round(UNIT * ix[d]["both"])] for d in days]
     tests = c.setdefault("tests", [])
-    due = [x for x in LOOKS if x <= n_days and x > (tests[-1]["look"] if tests else 0)]
-    if due:
-        fair = [r for r in rows if r["path"][0][0] == since]   # 같은 날 출발한 계좌끼리만
-        dates = [since] + [d for d in days if d in data[KR].pos]
+    dates = [since] + [d for d in days if d in data[KR].pos]
+    for look in [x for x in LOOKS if x <= n_days and x > (tests[-1]["look"] if tests else 0)]:
+        until = dates[:look + 1]                               # 며칠 밀려도 정해 둔 날까지의 기록만 봄
+        fair = [r for r in sorted(rows, key=lambda r: r["key"]) if r["path"][0][0] == since]   # 같은 날 출발한 계좌끼리만
         def daily(points):
             known, out = dict(points), []
-            for d in dates:
+            for d in until:
                 out.append(known.get(d, out[-1] if out else UNIT))
             return np.diff(np.log(out))
         base = {t: daily([[since, 1.0]] + [[d, x[t]] for d, x in ix.items()]) for t in ("both", "kr")}
-        sure = luck(np.column_stack([daily(r["path"]) - base["kr" if r["key"] == "long" else "both"] for r in fair]))
-        tests.append({"look": due[-1], "date": days[-1], "sure": {r["key"]: p for r, p in zip(fair, sure)},
-                      "ok": [r["key"] for r, p in zip(fair, sure) if p >= BAR and r["enough"]]})
+        mine = {r["key"]: daily(r["path"]) for r in fair}
+        sure = luck(np.column_stack([mine[r["key"]] - base["kr" if r["key"] == "long" else "both"] for r in fair]))
+        # 지수가 빠질 때 현금만 들고 있어도 지수는 이기므로, 실제로 돈도 벌었어야 통과
+        tests.append({"look": look, "date": until[-1], "sure": {r["key"]: x for r, x in zip(fair, sure)},
+                      "ok": [r["key"] for r, x in zip(fair, sure) if x >= BAR and r["enough"] and mine[r["key"]].sum() > 0]})
     ok = tests[-1]["ok"] if tests else []
     for r in rows:
         r["sure"], r["ok"] = tests[-1]["sure"].get(r["key"]) if tests else None, r["key"] in ok
@@ -124,6 +132,6 @@ def markdown(v):
     if not v:
         return ["### 한눈에 비교", "", "- 지수 시세가 들어오면 다음 실행부터 비교를 시작합니다"]
     md = [f"### 한눈에 비교 ({v['since']} 종가부터, 모두 0%에서 출발)", "", v["text"], "",
-          "| 계좌 | 수익률 | 지수 | 지수와 차이 | 최대 하락 | 운 검사 |", "|---|---:|---:|---:|---:|---|"]
-    md += [f"| {r['name']} | {r['ret']:+.2f}% | {r['index']:+.2f}% | **{r['gap']:+.2f}%p** | {r['mdd']:.2f}% | {'검사 전' if r['sure'] is None else '통과' if r['ok'] else '통과 못 함'} |" for r in v["rows"]]
+          "| 계좌 | 수익률 | 지수 | 지수와 차이 | 최대 하락 | 현금 | 운 검사 |", "|---|---:|---:|---:|---:|---:|---|"]
+    md += [f"| {r['name']} | {r['ret']:+.2f}% | {r['index']:+.2f}% | **{r['gap']:+.2f}%p** | {r['mdd']:.2f}% | {r['cash']}% | {'검사 전' if r['sure'] is None else '통과' if r['ok'] else '통과 못 함'} |" for r in v["rows"]]
     return md + [""] + [f"- {r['name']}: {r['say']}" for r in v["rows"]] + ["", "국내 장기는 코스피200과, 나머지는 코스피200과 S&P500을 반반 산 것과 견줍니다."]

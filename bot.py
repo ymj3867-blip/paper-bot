@@ -13,6 +13,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 import pandas as pd
 import ai_book
+import bear
 import compare
 import crash
 import daily
@@ -188,7 +189,7 @@ def view(cfg, state, data, fx, names, warn, note=""):
     return {"updated": datetime.now(KST).strftime("%Y-%m-%d %H:%M"), "start": start, "note": note,
             "started": state.get("started"), "days": len({d for d in dates if d >= (state.get("started") or "")}),
             "names": {**state.get("names", {}), **names}, "warnings": warn, "books": books, "limits": limits.compare(cfg, state, start),
-            "crash": crash.view(data),
+            "crash": crash.view(data), "bear": bear.view(cfg, data),
             "bench": benchmark(data, fx, dates, start, cfg)}
 
 
@@ -245,7 +246,7 @@ def report(v, state):
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     name = lambda s: v["names"].get(s, s)
     pct = lambda x: "-" if x is None else f"{x:+.2f}%"
-    md = [f"## {v['updated'][:10]} 모의투자 포트폴리오 ({v['days']}거래일째)", "", *compare.markdown(v.get("compare")), "",
+    md = [f"## {v['updated'][:10]} 모의투자 포트폴리오 ({v['days']}거래일째)", "", *compare.markdown(v.get("compare")), "", "### 하락장 현금 지키기", "", *(f"- {x['text']}" for x in v["bear"]), "",
           *markdown(v["plan"], v["progress"]), "", *crash.markdown(v["crash"]), "", *ready.markdown(v["ready"]), "", *v.get("learn", []), "", *(ai_book.markdown(v["ai"]) if v.get("ai") else []), "", *limits.markdown(v["limits"]), "", "### 네 방식 순위", "",
           "| 방식 | 매매 손익 | 평가 금액 | 수익률 | 최대 하락 | 끝난 거래 | 승률 |", "|---|---:|---:|---:|---:|---:|---:|"]
     for b in sorted(v["books"].values(), key=lambda b: -b["stats"]["active"]):
@@ -332,7 +333,7 @@ def main():
     us = cfg["종목"]["미국_추세매매"] + cfg["종목"]["미국_장기보유"]
     tickers = {**{c: c + ".KS" for c in names}, **{s: s for s in us}, BENCH_KR: BENCH_KR + ".KS",
                BENCH_US: BENCH_US}
-    data_from = str((pd.Timestamp(begin) - timedelta(days=200 if args.backtest else 0)).date())
+    data_from = str((pd.Timestamp(begin) - timedelta(days=320 if args.backtest else 0)).date())
     data = load_daily(tickers, data_from, warn)
     fx = load_daily({"FX": "KRW=X"}, data_from, warn).get("FX")
     if fx is None or sum(c in data for c in names) < len(names) / 2 or any(s not in data for s in us):

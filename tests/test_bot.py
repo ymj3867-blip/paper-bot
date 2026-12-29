@@ -122,7 +122,7 @@ def test_live_catches_up_same_as_daily(fake, monkeypatch):
     """며칠 밀려서 한꺼번에 돌려도 매일 돌린 것과 결과가 같아야 함."""
     monkeypatch.setattr(sys, "argv", ["bot.py"]); days = list(pd.bdate_range("2025-06-02", periods=250).strftime("%Y-%m-%d"))
     def go(seq):
-        bot.STATE.unlink(missing_ok=True)
+        for f in (bot.STATE, bot.STATE.parent / "wall.json"): f.unlink(missing_ok=True)  # 앞 시험의 월가 기록이 섞이지 않게
         for d in seq:
             monkeypatch.setattr(bot, "closed_until", lambda now, d=d: {"KR": d, "US": d}); bot.main()
         return json.loads(bot.STATE.read_text())

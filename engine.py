@@ -1,6 +1,7 @@
 """가상 계좌: 체결, 손절, 절반 매도, 비용, 기록을 담당합니다. 실제 주문 기능은 없습니다."""
 from datetime import timedelta
 import pandas as pd
+import bear
 import crash
 from strategies import (Bars, hoffman_setup, jeafx_zone, jeafx_intraday, trendline_broken, rsi_note, won)
 
@@ -68,7 +69,7 @@ def note(book, p, date, act, price, why, pct=None):
 
 
 def open_position(book, cfg, mkt, sym, price, stop, date, fx, equity, max_pos, exit_mode, kind="swing",
-                  goal=None, why="", market_up=None, extra=None, room=float("inf"), size=1.0):
+                  goal=None, why="", market_up=None, extra=None, room=float("inf"), size=1.0, low=None):
     """잃을 금액(1%)에서 거꾸로 수량을 계산합니다. 못 사면 None."""
     k, risk = Costs(cfg, mkt), cfg["위험관리"]
     price *= 1 + k.slip
@@ -82,7 +83,10 @@ def open_position(book, cfg, mkt, sym, price, stop, date, fx, equity, max_pos, e
                                      if p["mkt"] == mkt and p["kind"] != "core")
     amount = min(equity * risk["한번에_잃을_최대_비율"] / lose * price, bucket / max_pos,
                  book["cash"][mkt] / (1 + k.buy_fee)) * size
-    if size < 1:
+    if low:  # 하락장: 주식 비중이 한도를 넘지 않는 만큼만
+        amount = min(amount, bucket * low["주식_한도"] - (bucket - book["cash"][mkt]))
+        why += " · 하락장이라 작게 매수"
+    elif size < 1:
         why += " · 폭락 경보 중이라 평소의 절반만 매수"
     if amount < 1000:
         return None
@@ -265,7 +269,8 @@ def process_day(book, meta, cfg, mkt, date, data, fx, kr_syms, m5=None, live=Tru
     max_pos = risk["국내_최대_종목"] if mkt == "KR" else risk["미국_최대_종목"]
     k = Costs(cfg, mkt)
     room = loss_room(book, cfg, mkt, date)
-    size = crash.scale(data, mkt, date)
+    low = bear.rule(cfg, data, mkt, date)
+    size = min(crash.scale(data, mkt, date), low["크기"] if low else 1.0)
 
     # 1) 보유 종목 관리
     for p in [x for x in book["positions"] if x["mkt"] == mkt]:
@@ -309,11 +314,13 @@ def process_day(book, meta, cfg, mkt, date, data, fx, kr_syms, m5=None, live=Tru
         if not i or len(held) >= max_pos or any(p["sym"] == q["sym"] for p in held):
             continue
         late, gap = risk.get("매수_시점") == "종가", risk["시가_급등시_매수취소"]
+        if low and not bear.strong(b, date):
+            continue  # 하락장에는 혼자 강한 종목만
         price = close_fill(q, b.h[i], b.l[i], b.c[i], gap) if late else try_fill(q, b.o[i], b.h[i], b.l[i], b.c[i - 1], gap)
         if price is None or skip(cfg, meta, k, q["sym"], price, q["stop"], market_up):
             continue
         p = open_position(book, cfg, mkt, q["sym"], price, q["stop"], date, fx, equity, max_pos, meta["exit"],
-                          goal=q["goal"], why=q["why"], market_up=market_up, extra=rsi_note(b, i - 1), room=room, size=size)
+                          goal=q["goal"], why=q["why"], market_up=market_up, extra=rsi_note(b, i - 1), room=room, size=size, low=low)
         if p:
             room -= p["risk"]
             p["bars"], p["last"] = 1, b.c[i]
@@ -360,6 +367,7 @@ def process_day(book, meta, cfg, mkt, date, data, fx, kr_syms, m5=None, live=Tru
             p["exit_next"] = "추세선 이탈"
 
     # 6) 내일 매수 대기 만들기
+    after = str((pd.Timestamp(date) + timedelta(days=1)).date())  # 오늘 종가까지 보고 내일 기준을 정함
     if not ev:
         syms = (leaders(data, kr_syms, date, cfg["종목"]["국내_후보_수"]) if mkt == "KR"
                 else cfg["종목"]["미국_추세매매"])
@@ -367,6 +375,8 @@ def process_day(book, meta, cfg, mkt, date, data, fx, kr_syms, m5=None, live=Tru
             b = data.get(s)
             i = b.pos.get(date) if b else None
             if i is None or any(p["sym"] == s and p["kind"] != "core" for p in book["positions"]):
+                continue
+            if bear.rule(cfg, data, mkt, after) and not bear.strong(b, after):
                 continue
             q = setup_for(meta["strategy"], b, i)
             if q and skip(cfg, meta, k, s, q["entry"], q["stop"]):
