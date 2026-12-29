@@ -1,7 +1,7 @@
 """가상 계좌: 체결, 손절, 절반 매도, 비용, 기록을 담당합니다. 실제 주문 기능은 없습니다."""
 from datetime import timedelta
 import pandas as pd
-from strategies import (Bars, hoffman_setup, jeafx_zone, jeafx_intraday, trendline_broken, won)
+from strategies import (Bars, hoffman_setup, jeafx_zone, jeafx_intraday, trendline_broken, rsi_note, won)
 
 # 매수 규칙은 같게 두고 매도만 바꿔서 비교합니다.
 # trail : 호프먼 원래 매도 (목표 3배, 50/80/90% 도달마다 그만큼 수익 보호)
@@ -46,7 +46,7 @@ def note(book, p, date, act, price, why, pct=None):
 
 
 def open_position(book, cfg, mkt, sym, price, stop, date, fx, equity, max_pos, exit_mode, kind="swing",
-                  goal=None, why="", market_up=None):
+                  goal=None, why="", market_up=None, extra=None):
     """잃을 금액(1%)에서 거꾸로 수량을 계산합니다. 못 사면 None."""
     k, risk = Costs(cfg, mkt), cfg["위험관리"]
     price *= 1 + k.slip
@@ -68,7 +68,7 @@ def open_position(book, cfg, mkt, sym, price, stop, date, fx, equity, max_pos, e
     p = {"sym": sym, "mkt": mkt, "kind": kind, "qty": qty, "qty0": qty, "entry": price, "stop": stop, "stop0": stop,
          "r": dist, "target": target, "exit": exit_mode,
          "half": False, "peak": price, "low": price, "date": date, "bars": 0, "cost": cost, "back": 0.0,
-         "why": why, "log": [], "market_up": market_up, "risk": qty * dist * fx, "last": price, "fx": fx, "exit_next": None}
+         "why": why, "log": [], "market_up": market_up, "risk": qty * dist * fx, "last": price, "fx": fx, "exit_next": None, **(extra or {})}
     book["positions"].append(p)
     note(book, p, date, "매수", price, why)
     return p
@@ -114,6 +114,7 @@ def sell(book, cfg, p, qty, price, date, fx, reason):
             "pct": round(pnl / p["cost"] * 100, 2), "R": round(pnl / p["risk"], 2),
             "half": p["half"], "reason": reason, "why": p["why"], "log": p["log"],
             "stop0": p["stop0"], "target": p["target"], "market_up": p["market_up"],
+            "rsi": p.get("rsi"), "rsi_tops": p.get("rsi_tops"),
             "best": round((p["peak"] - p["entry"]) / p["r"], 2) if p["r"] else None,
             "worst": round((p["low"] - p["entry"]) / p["r"], 2) if p["r"] else None,
             "loss": loss_type(p, pnl, reason)})
@@ -242,7 +243,7 @@ def process_day(book, meta, cfg, mkt, date, data, fx, kr_syms, m5=None, live=Tru
         if price is None:
             continue
         p = open_position(book, cfg, mkt, q["sym"], price, q["stop"], date, fx, equity, max_pos, meta["exit"],
-                          goal=q["goal"], why=q["why"], market_up=market_up)
+                          goal=q["goal"], why=q["why"], market_up=market_up, extra=rsi_note(b, i - 1))
         if p:
             p["bars"], p["last"] = 1, b.c[i]
             if stopped_same_bar(q["type"], p, b.o[i], b.l[i], b.c[i]):
@@ -358,7 +359,8 @@ def day_trades(book, meta, cfg, date, m5, max_pos, market_up=None):
                     continue
                 pos = open_position(book, cfg, "KR", s, price, q["stop"], f"{date} {t}", 1.0,
                                     total_equity(book), max_pos, meta["exit"], "day",
-                                    goal=q["goal"], why=q["why"], market_up=market_up)
+                                    goal=q["goal"], why=q["why"], market_up=market_up,
+                                    extra=rsi_note(b5, i - 1))
                 if pos:
                     count += 1
                     pos["last"] = b5.c[i]

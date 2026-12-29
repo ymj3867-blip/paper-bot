@@ -155,7 +155,7 @@ def view(cfg, state, data, fx, names, warn, note=""):
         books[key] = {"name": meta["name"], "stats": stats(b, start), "equity": b["equity"],
             "positions": [{"sym": p["sym"], "kind": p["kind"], "date": p["date"], "entry": p["entry"],
                            "last": p["last"], "stop": p["stop"], "target": p["target"], "stop0": p["stop0"],
-                           "why": p["why"], "log": p["log"], "exit": p["exit"], "half": p["half"],
+                           "why": p["why"], "log": p["log"], "exit": p["exit"], "rsi": p.get("rsi"), "half": p["half"],
                            "value": round(p["qty"] * p["last"] * p["fx"]), "mkt": p["mkt"],
                            "pnl": round(p["back"] + p["qty"] * p["last"] * p["fx"] - p["cost"])}
                           for p in b["positions"]],

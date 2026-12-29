@@ -188,3 +188,10 @@ def test_ready_score():
     assert go(mk(.6, 120), hold=9.0)["passed"] == 4 and go(mk(.6, 120), s={"ret": 5.0, "mdd": -15.0})["passed"] == 4
     # 실력이 전혀 없을 때 '우연이 아님'으로 잘못 통과하는 비율
     wrong = np.mean([ready.not_luck(mk(0, 100)["trades"], 1000) >= 97.5 for _ in range(300)]); print("오판", wrong); assert wrong < .06
+
+def test_rsi_is_recorded_without_future():
+    from strategies import rsi_note
+    d = walk(3); full = Bars(d)
+    assert 0 <= full.rsi.min() and full.rsi.max() <= 100
+    for i in range(100, 690, 37): assert rsi_note(full, i) == rsi_note(Bars(d.iloc[:i + 1]), i)
+    up = Bars(frame([(100 + i, 101 + i, 99.5 + i, 100.5 + i) for i in range(40)])); assert up.rsi[-1] == 100

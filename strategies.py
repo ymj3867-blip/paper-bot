@@ -27,12 +27,27 @@ class Bars:
         self.sma50 = c.rolling(50).mean().to_numpy()
         self.mid = c.ewm(span=35, adjust=False).mean().to_numpy()
         self.atr = tr.ewm(alpha=1 / 35, adjust=False).mean().to_numpy()
+        d = c.diff()
+        up = d.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
+        down = (-d.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
+        self.rsi = (100 * up / (up + down).replace(0, np.nan)).fillna(50).to_numpy()
         self.pos = {t: i for i, t in enumerate(df.index)}
         h, n = self.h, len(df)
         # 캔들 3개 규칙: 가운데가 가장 높으면 스윙 고점
         self.swing_high = np.zeros(n, bool)
         if n > 2:
             self.swing_high[1:-1] = (h[1:-1] > h[:-2]) & (h[1:-1] > h[2:])
+
+
+def rsi_note(b, i, side=10, keep=30):
+    """기록용. 매수 판단에는 쓰지 않습니다. 살 때 RSI와, 그전에 확정된 고점들의 RSI(나중에 RSI 커널 분석에 사용)."""
+    tops = []
+    for k in range(i - side, side - 1, -1):
+        if b.h[k] == b.h[k - side:k + side + 1].max():
+            tops.append(round(float(b.rsi[k]), 1))
+            if len(tops) == keep:
+                break
+    return {"rsi": round(float(b.rsi[i]), 1), "rsi_tops": tops}
 
 
 def uptrend(b, i):
