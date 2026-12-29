@@ -4,6 +4,7 @@ python bot.py                         오늘까지 밀린 거래일을 처리하
 python bot.py --backtest 2021-01-01   과거 데이터로 같은 규칙을 시험
 """
 import argparse
+import copy
 import json
 import os
 import sys
@@ -11,11 +12,20 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import pandas as pd
+import ai_book
+import crash
 import daily
 import learn
+import limits
+import longhold
+import mix
+import trend
+import vwap
+import wall
+import whatif
 import ready
 import record
-from engine import BOOKS, new_book, process_day, stats
+from engine import BOOKS, Costs, new_book, process_day, stats
 from plan import build, markdown
 from strategies import Bars, won
 
@@ -138,6 +148,7 @@ def run(cfg, state, data, fx, names, until, m5=None, live=True, pool=None, rec=N
     kr = [c for c in (pool or names) if c in data]  # 새로 살 수 있는 후보
     m5 = {c: x for c, x in (m5 or {}).items() if c in kr}
     us = cfg["종목"]["미국_추세매매"]
+    twin_cfg, twin = limits.start(cfg, state)
     days = [(d, "KR") for d in trading_days(data, list(names), state["last"]["KR"], until["KR"])]
     days += [(d, "US") for d in trading_days(data, us, state["last"]["US"], until["US"])]
     for date, mkt in sorted(days):
@@ -147,8 +158,13 @@ def run(cfg, state, data, fx, names, until, m5=None, live=True, pool=None, rec=N
             process_day(state["books"][key], meta, cfg, mkt, date, data, rate, kr, m5, live)
             if rec:
                 rec.after(state["books"][key], key, waiting, mkt, date, data)
+            if twin:
+                process_day(twin[key], meta, twin_cfg, mkt, date, data, rate, kr, m5, live)
+                twin[key]["feed"] = []
         if rec:
             rec.days.append((date, mkt))
+        if mkt == "KR" and "long" in state:
+            longhold.process(state["long"], cfg, date, data, kr)
         state["last"][mkt] = date
         state["runs"].setdefault(date, {})[mkt] = True
     return len(days)
@@ -162,7 +178,7 @@ def view(cfg, state, data, fx, names, warn, note=""):
         books[key] = {"name": meta["name"], "stats": stats(b, start), "equity": b["equity"],
             "positions": [{"sym": p["sym"], "kind": p["kind"], "date": p["date"], "entry": p["entry"],
                            "last": p["last"], "stop": p["stop"], "target": p["target"], "stop0": p["stop0"],
-                           "why": p["why"], "log": p["log"], "exit": p["exit"], "half": p["half"],
+                           "why": p["why"], "log": p["log"], "exit": p["exit"], "rsi": p.get("rsi"), "half": p["half"],
                            "value": round(p["qty"] * p["last"] * p["fx"]), "mkt": p["mkt"],
                            "pnl": round(p["back"] + p["qty"] * p["last"] * p["fx"] - p["cost"])}
                           for p in b["positions"]],
@@ -170,8 +186,30 @@ def view(cfg, state, data, fx, names, warn, note=""):
     dates = sorted({d for b in state["books"].values() for d, _ in b["equity"]})
     return {"updated": datetime.now(KST).strftime("%Y-%m-%d %H:%M"), "start": start, "note": note,
             "started": state.get("started"), "days": len({d for d in dates if d >= (state.get("started") or "")}),
-            "names": {**state.get("names", {}), **names}, "warnings": warn, "books": books,
+            "names": {**state.get("names", {}), **names}, "warnings": warn, "books": books, "limits": limits.compare(cfg, state, start),
+            "crash": crash.view(data),
             "bench": benchmark(data, fx, dates, start, cfg)}
+
+
+def what_if(v, data, cfg):
+    rows = [(b["name"], b["stats"]["equity"], [(p["sym"], p["value"]) for p in b["positions"]]) for b in v["books"].values()]
+    if v.get("wall"):
+        rows.append(("월가 5인 위원회", v["wall"]["now"], [("", v["wall"]["stock"])]))
+    if v.get("trend"):
+        rows.append(("지수 추세 계좌", v["trend"]["now"], [("", v["trend"]["stock"])]))
+    if v.get("mix"):
+        rows.append(("80:20 계좌", v["mix"]["now"], [("", v["mix"]["stock"])]))
+    if v.get("vwap"):
+        rows.append(("영상 방법 (고친 방식)", v["vwap"]["now"], [("", v["vwap"]["stock"])]))
+    v["worst"] = whatif.worst_day(rows)
+    v["replay"] = {}
+    for key, b in v["books"].items():
+        for p in b["pendings"]:
+            if p["sym"] in data:
+                goal = p.get("goal") or Costs(cfg, p["mkt"]).reward(p["entry"], p["stop"], 3)
+                odds = whatif.replay(data[p["sym"]], p["entry"], p["stop"], goal)
+                if odds:
+                    v["replay"][f"{key}:{p['sym']}"] = odds
 
 
 def save_charts(state, data, m5):
@@ -207,7 +245,7 @@ def report(v, state):
     name = lambda s: v["names"].get(s, s)
     pct = lambda x: "-" if x is None else f"{x:+.2f}%"
     md = [f"## {v['updated'][:10]} 모의투자 포트폴리오 ({v['days']}거래일째)", "",
-          *markdown(v["plan"], v["progress"]), "", *ready.markdown(v["ready"]), "", *v.get("learn", []), "", "### 네 방식 순위", "",
+          *markdown(v["plan"], v["progress"]), "", *crash.markdown(v["crash"]), "", *ready.markdown(v["ready"]), "", *v.get("learn", []), "", *(ai_book.markdown(v["ai"]) if v.get("ai") else []), "", *limits.markdown(v["limits"]), "", "### 네 방식 순위", "",
           "| 방식 | 매매 손익 | 평가 금액 | 수익률 | 최대 하락 | 끝난 거래 | 승률 |", "|---|---:|---:|---:|---:|---:|---:|"]
     for b in sorted(v["books"].values(), key=lambda b: -b["stats"]["active"]):
         s = b["stats"]
@@ -227,6 +265,15 @@ def report(v, state):
         for p in b["positions"]:
             gain = (p["last"] / p["entry"] - 1) * 100
             md.append(f"- 보유 중 {name(p['sym'])}{' (장기)' if p['kind'] == 'core' else ''}: {pct(gain)}, {p['pnl']:+,}원")
+    md += longhold.markdown(v["long"])
+    if v.get("mix"):
+        md += ["", *mix.markdown(v["mix"])]
+    if v.get("trend"):
+        md += ["", *trend.markdown(v["trend"])]
+    if v.get("vwap"):
+        md += ["", *vwap.markdown(v["vwap"])]
+    if v.get("wall"):
+        md += ["", *wall.markdown(v["wall"])]
     if repo:
         owner, r = repo.split("/")
         md += ["", f"[차트와 전체 기록 보기](https://{owner.lower()}.github.io/{r}/)"]
@@ -259,10 +306,28 @@ def main():
         begin = str((now - timedelta(days=500)).date())
         state = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else None
         if state:  # 순위에서 빠졌어도 아직 들고 있는 종목은 계속 관리
-            for b in state["books"].values():
+            for b in [*state["books"].values(), *state.get("twin", {}).get("books", {}).values()]:
                 for p in b["positions"]:
                     if p["mkt"] == "KR" and p["sym"] not in names:
                         names[p["sym"]] = state["names"].get(p["sym"], p["sym"])
+            for p in state.get("long", {}).get("stocks", []):
+                if p["sym"] not in names:
+                    names[p["sym"]] = state["names"].get(p["sym"], p["sym"])
+            for p in state.get("vwap", {}).get("positions", []) + state.get("mix", {}).get("book", {}).get("positions", []):
+                if p["mkt"] == "KR":
+                    names.setdefault(p["sym"], state["names"].get(p["sym"], p["sym"]))
+        try:  # 위원회 계좌가 들고 있는 종목도 시세를 계속 받음
+            for p in json.loads((STATE.parent / "wall.json").read_text(encoding="utf-8"))["positions"]:
+                if p["mkt"] == "KR":
+                    names.setdefault(p["sym"], state["names"].get(p["sym"], p["sym"]))
+        except (OSError, ValueError, KeyError):
+            pass
+        try:  # AI 가상 계좌가 들고 있는 종목도 시세를 계속 기록
+            held = json.loads((STATE.parent / "ai.json").read_text(encoding="utf-8"))["markets"]["KR"]
+            for p in held["positions"] + held["pendings"]:
+                names.setdefault(p["sym"], p["name"])
+        except (OSError, ValueError, KeyError):
+            pass
     us = cfg["종목"]["미국_추세매매"] + cfg["종목"]["미국_장기보유"]
     tickers = {**{c: c + ".KS" for c in names}, **{s: s for s in us}, BENCH_KR: BENCH_KR + ".KS",
                BENCH_US: BENCH_US}
@@ -291,6 +356,7 @@ def main():
         write(BT, view(cfg, state, data, fx, names, warn, note))
         print("백테스트 완료")
         return
+    state.setdefault("long", longhold.new())
     m5 = load_m5(list(names), warn) if cfg["단타"]["사용"] else None
     rec = record.Recorder(cfg)
     n = run(cfg, state, data, fx, names, until, m5, pool=pool, rec=rec)
@@ -300,11 +366,46 @@ def main():
     if rec.save(STATE.parent / "learn", data, watch, {**state["names"], **names}, pool, m5, until["KR"]):
         warn.append(f"학습용 기록 일부를 저장하지 못했어요 ({', '.join(rec.errors)})")
     v = view(cfg, state, data, fx, names, warn)
+    v["long"] = longhold.view(state["long"], v["names"], cfg)
     state["backtest"] = BT.exists()
     v["plan"], v["progress"] = build(cfg, state, data, datetime.now(KST), {c: names[c] for c in pool}, warn)
     v["days"] = v["progress"]["days"]
     hold = round((v["bench"][-1][1] / v["start"] - 1) * 100, 2) if v["bench"] else None
     v["ready"] = ready.check(state["books"], {k: b["stats"] for k, b in v["books"].items()}, v["days"], hold)
+    try:
+        v["ai"] = ai_book.step(STATE.parent / "learn", STATE.parent / "ai.json", cfg)
+    except Exception as e:  # AI 계좌가 실패해도 네 방식은 계속. 다음 실행 때 이어서 처리
+        warn.append(f"AI 가상 계좌를 이번에는 처리하지 못했어요 ({type(e).__name__})")
+    try:
+        members = {"KR": pool, "US": [s for s in record.US_WATCH if s != "QQQ"]}
+        acc = wall.step(STATE.parent / "wall.json", cfg, data, lambda d: fx_on(fx, d), members, state["last"],
+                        lambda: watch or load_daily({s: s for s in members["US"]}, data_from, []))
+        v["wall"] = wall.view(acc, {**state["names"], **names}, cfg)
+        write(STATE.parent / "wall.json", acc)
+    except Exception as e:  # 위원회 계좌가 실패해도 네 방식은 계속. 다음 실행 때 이어서 처리
+        warn.append(f"월가 위원회 계좌를 이번에는 처리하지 못했어요 ({type(e).__name__})")
+    try:
+        state["mix"] = mix.step(copy.deepcopy(state.get("mix") or mix.new(cfg)), cfg, data, lambda d: fx_on(fx, d), state["last"], [c for c in pool if c in data])
+        v["mix"] = mix.view(state["mix"], {**state["names"], **names})
+    except Exception as e:
+        warn.append(f"80:20 계좌를 이번에는 처리하지 못했어요 ({type(e).__name__})")
+    try:
+        state["trend"] = trend.step(copy.deepcopy(state.get("trend") or trend.new()), cfg, data, lambda d: fx_on(fx, d), state["last"])
+        v["trend"] = trend.view(state["trend"])
+    except Exception as e:
+        warn.append(f"지수 추세 계좌를 이번에는 처리하지 못했어요 ({type(e).__name__})")
+    try:
+        members = {"KR": pool, "US": [s for s in record.US_WATCH if s != "QQQ"]}
+        state["vwap"] = vwap.step(copy.deepcopy(state.get("vwap") or vwap.new()), cfg, data, members, lambda d: fx_on(fx, d), state["last"],
+                                  lambda: watch or load_daily({s: s for s in members["US"]}, data_from, []),
+                                  lambda: {s: history(s, None, period="7d", interval="1m") for s in vwap.FAST_SYMS})
+        v["vwap"] = vwap.view(state["vwap"], {**state["names"], **names}, cfg)
+    except Exception as e:
+        warn.append(f"영상 방법 계좌를 이번에는 처리하지 못했어요 ({type(e).__name__})")
+    try:
+        what_if(v, data, cfg)
+    except Exception as e:
+        warn.append(f"미리 해 보는 계산을 이번에는 건너뛰었어요 ({type(e).__name__})")
     save_charts(state, data, m5)
     before = state.get("reported", "")
     if state["last"]["US"] > before:  # 하루 한 번, 미국장까지 끝난 아침에 보고

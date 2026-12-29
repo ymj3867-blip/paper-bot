@@ -83,10 +83,11 @@ def build(cfg, state, data, now, names, warnings):
     today = []
     if not is_open(cfg, "US", day):
         today.append({"time": "하루", "do": "미국장 휴장"})
+    today.append({"time": "하루 종일", "do": f"하루 손실 한도 {cfg['위험관리'].get('하루_최대_손실_비율', 0.03):.0%}: 전부 손절돼도 이 안일 때만 새로 매수"})
     today += [{"time": "09:00~15:30", "do": f"국내 매수 대기 {sum(o['mkt'] == 'KR' for o in orders.values())}건 확인, 보유 종목 손절·익절 관리"}]
     if cfg["단타"]["사용"]:
         today.append({"time": f"{cfg['단타']['진입_시작']}~{cfg['단타']['진입_마감']}",
-                      "do": f"거래대금 상위 {cfg['종목']['국내_후보_수']}종목에서 단타 자리 찾기 (방식마다 최대 {cfg['단타']['하루_최대_횟수']}번)"})
+                      "do": f"거래대금 상위 {cfg['종목']['국내_후보_수']}종목에서 확실한 단타 자리만 찾기. 없는 날이 대부분 (방식마다 최대 {cfg['단타']['하루_최대_횟수']}번)"})
     today.append({"time": "16:47 이후", "do": "국내 결과 기록, 단타 재현, 다음 매수 대기 정하기"})
     if is_open(cfg, "US", day):
         today.append({"time": "밤~새벽", "do": f"미국 매수 대기 {sum(o['mkt'] == 'US' for o in orders.values())}건 확인"})

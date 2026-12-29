@@ -110,7 +110,7 @@ class Recorder:
                 elif try_fill(q, b.o[i], b.h[i], b.l[i], b.c[i - 1], gap) is None:
                     status = "가격이 안 닿음"
                 else:
-                    status = "자리·금액 제한"
+                    status = "자리·금액·하루 손실 한도 제한"
                 self.signals.append({**{k: q[k] for k in ("mkt", "sym", "type", "entry", "stop", "goal", "why")},
                                      "signal_date": q["date"], "date": date, "book": key, "status": status,
                                      "fill": hit["entry"] if hit else None})

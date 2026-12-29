@@ -1,4 +1,5 @@
-"""쌓인 기록으로 배우고 검증합니다. 결과를 보여 주기만 하고 매매에는 연결돼 있지 않습니다.
+"""쌓인 기록으로 배우고 검증합니다. 네 방식의 매매에는 연결돼 있지 않습니다.
+정식 심사를 통과한 AI만 ai_book.py의 가상 계좌에서 사고팝니다.
 
 공개 스킬 5개의 방법을 이 봇의 기록에 맞게 새로 짠 것입니다.
 1) 필요한 거래 수   forward-test-designer        (tradermonty/claude-trading-skills)
@@ -27,15 +28,16 @@ FEATURES = ["gap", "ret1", "ret5", "ret20", "ret60", "rsi14", "atr_pct", "vs_ema
             "vol_ratio20", "from_high250", "market_up", "hoffman_on", "jeafx_on"]
 
 
-def boot(by_day, block=1, rounds=4000):
-    """날짜 묶음을 다시 뽑아 평균의 95% 구간과 0보다 클 비율(%)을 구합니다."""
+def proof(by_day, block=10):
+    """평균이 0보다 크다는 근거(%)와 95% 구간. 보유 기간이 겹치는 날은 서로 닮아서 10일씩 묶어 따집니다."""
+    from scipy.stats import t
     x = np.asarray(by_day, float)
-    n = len(x)
-    r = np.random.default_rng(0)
-    start = r.integers(0, n, (rounds, -(-n // block)))
-    pick = ((start[:, :, None] + np.arange(block)) % n).reshape(rounds, -1)[:, :n]
-    m = x[pick].mean(axis=1)
-    return float(np.percentile(m, 2.5)), float(np.percentile(m, 97.5)), float((m > 0).mean() * 100)
+    b = np.array([y.mean() for y in np.array_split(x, max(2, len(x) // block))])
+    se = b.std(ddof=1) / np.sqrt(len(b))
+    if se == 0:
+        return float(x.mean()), float(x.mean()), 50.0
+    w = t.ppf(0.975, len(b) - 1) * se
+    return float(b.mean() - w), float(b.mean() + w), float(t.cdf(b.mean() / se, len(b) - 1) * 100)
 
 
 # 1) 필요한 거래 수 -----------------------------------------------------------
@@ -158,29 +160,45 @@ def folds(n_days, a=AI):
         start += a["test"]
 
 
-def walk_forward(d, a=AI):
+def fit(x, a=AI):
     from sklearn.ensemble import HistGradientBoostingClassifier
+    if (x["ret"] > 0).nunique() < 2:
+        return None
+    m = HistGradientBoostingClassifier(max_iter=80, max_depth=3, learning_rate=0.05, min_samples_leaf=40,
+                                       l2_regularization=1.0, early_stopping=False, random_state=a["seed"])
+    return m.fit(x[FEATURES].astype(float), x["ret"] > 0)
+
+
+def choose(y, model, a=AI):
+    """오를 확률이 기준을 넘는 종목 중 날마다 상위 몇 개. 심사와 가상 매매가 같은 함수를 씁니다."""
+    if y.empty:
+        return y.assign(p=[])
+    y = y.assign(p=model.predict_proba(y[FEATURES].astype(float))[:, 1])
+    return y[y["p"] >= a["prob"]].sort_values(["p", "sym"], ascending=[False, True]).groupby("day").head(a["picks"])
+
+
+def walk_forward(d, a=AI):
     d = d[d["ret"].notna()]
     n = int(d["day"].max()) + 1 if len(d) else 0
     plan = list(folds(n, a))
     need = a["train"] + a["hold"] + a["test"] * a["min_folds"]
     if len(plan) < a["min_folds"]:
         return {"days": n, "need": need}
-    got = []
+    got, tops = [], []
     for tr, te in plan:
         x, y = d[d["day"].isin(tr)], d[d["day"].isin(te)]
-        if (x["ret"] > 0).nunique() < 2 or y.empty:
+        m = fit(x, a)
+        if m is None or y.empty:
             continue
-        m = HistGradientBoostingClassifier(max_iter=80, max_depth=3, learning_rate=0.05, min_samples_leaf=40,
-                                           l2_regularization=1.0, early_stopping=False, random_state=a["seed"])
-        m.fit(x[FEATURES].astype(float), x["ret"] > 0)
-        got.append(y.assign(p=m.predict_proba(y[FEATURES].astype(float))[:, 1]))
-    t = pd.concat(got)
-    top = t[t["p"] >= a["prob"]].sort_values("p", ascending=False).groupby("day").head(a["picks"])
+        got.append(y)
+        tops.append(choose(y, m, a))
+    if not got:
+        return {"days": n, "need": need}
+    t, top = pd.concat(got), pd.concat(tops)
     days = sorted(t["day"].unique())
     base = t.groupby("day")["ret"].mean().reindex(days)
     pick = top.groupby("day")["ret"].mean().reindex(days).fillna(0.0)   # 고를 게 없으면 현금
-    lo, hi, sure = boot((pick - base).to_numpy(), a["hold"])
+    lo, hi, sure = proof((pick - base).to_numpy())
     return {"days": n, "need": need, "tested": len(days), "picks": len(top), "ai": float(pick.mean() * 100),
             "base": float(base.mean() * 100), "lo": lo * 100, "hi": hi * 100, "sure": sure}
 
@@ -201,7 +219,7 @@ def analyse(folder, books, cfg, date=None):
             journal(path, date, "trial", {"mkt": mkt, **AI, "features": FEATURES}, "새 설정으로 AI를 시험함")
     trials = sum(e["kind"] == "trial" for e in read_journal(path)[0])
     out = {"needed": {k: needed(books[k]["trades"]) for k in BOOKS}, "ablation": ablation(books, daily),
-           "ai": ai, "trials": trials, "bar": round(100 - 2.5 / max(trials, 1), 2)}
+           "ai": ai, "trials": trials}
     return out
 
 
@@ -223,10 +241,9 @@ def markdown(r):
         if "sure" not in x:
             md.append(f"- {name}: 학습 자료 {x['days']}/{x['need']}거래일")
             continue
-        ok = x["sure"] >= r["bar"] and x["ai"] > 0
         md.append(f"- {name}: AI가 고른 종목 {x['ai']:+.2f}%, 전체 평균 {x['base']:+.2f}% (5거래일 보유, 비용 뺌). "
-                  f"더 나을 근거 {x['sure']:.1f}% / 기준 {r['bar']}% → {'다음 단계 검토' if ok else '아직 근거 부족'}")
-    return md + ["", f"지금까지 시험한 AI 설정 {r['trials']}개. 많이 시험할수록 우연히 좋아 보이기 쉬워 기준이 올라갑니다."]
+                  f"더 나을 근거 {x['sure']:.1f}% (참고용, 통과 여부는 정식 심사에서 결정)")
+    return md + ["", f"지금까지 시험한 AI 설정 {r['trials']}개. 설정을 바꿔 다시 도전할 때마다 정식 심사 기준이 올라갑니다."]
 
 
 if __name__ == "__main__":

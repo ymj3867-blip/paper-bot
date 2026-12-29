@@ -16,7 +16,7 @@ button[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:v
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
 .item{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}.item:last-child{border:0}.item>div:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .item.t{display:block;padding:0}.item.t summary{color:inherit;font-size:16px;justify-content:space-between;gap:12px;padding:11px 0;list-style:none}.item.t summary::-webkit-details-marker{display:none}.item.t summary>div:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.why{font-size:14px;margin:0 0 10px;padding:0;list-style:none}.why li{padding:4px 0}.more{color:var(--sub);font-size:12px}.cmp button{width:100%;min-height:52px;text-align:left;border:0;border-radius:0;display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--line);background:none;padding:8px 4px;color:var(--ink)}.cmp button[aria-pressed=true]{background:var(--bg);color:var(--ink)}.cmp i{display:inline-block;width:14px;height:3px;margin-right:8px;vertical-align:middle}.cmp span:last-child{text-align:right;font-variant-numeric:tabular-nums}
-#nav{position:fixed;bottom:0;left:0;right:0;z-index:6;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom)}#nav button{border:0;border-radius:0;min-height:56px;background:none;color:var(--sub)}#nav button[aria-pressed=true]{color:var(--ink);font-weight:700;box-shadow:inset 0 3px var(--ink)}
+#nav{position:fixed;bottom:0;left:0;right:0;z-index:6;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(7,1fr);padding-bottom:env(safe-area-inset-bottom)}#nav button{padding:0 2px;border:0;border-radius:0;min-height:56px;background:none;color:var(--sub)}#nav button[aria-pressed=true]{color:var(--ink);font-weight:700;box-shadow:inset 0 3px var(--ink)}
 .day td{vertical-align:top;padding:7px 2px;font-size:11.5px}.day th{padding:7px 2px;font-size:11.5px;vertical-align:bottom;font-weight:600}.item.t>.step:last-child{text-align:left;white-space:normal}.day b{display:block}.day .sub{font-size:10.5px}.day td:first-child{white-space:nowrap}.day th{word-break:keep-all}.day{table-layout:fixed}.day th:first-child{width:38px}
 .bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin:8px 0}.bar div{height:100%;border-radius:6px}.step{display:grid;grid-template-columns:28px 1fr;padding:9px 0;border-bottom:1px solid var(--line)}.step:last-child{border:0}.time{display:grid;grid-template-columns:104px 1fr;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)}.time:last-child{border:0}.st{font-size:13px;white-space:nowrap;color:var(--sub)}.st.on{font-weight:700;color:var(--ink)}label.step{cursor:pointer;min-height:44px}label.step input{width:20px;height:20px;margin:2px 0}
 #now{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);border-top:6px solid var(--k,var(--n))}#now:empty{display:none}
@@ -31,7 +31,7 @@ table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:ta
 </main><script>
 const $=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const won=n=>Math.round(n).toLocaleString("ko-KR")+"원",sg=n=>(n>0?"+":"")+n,pct=n=>sg(n.toFixed(2))+"%",cls=n=>n>0?"up":n<0?"down":"";
-const pm=n=>(n>0?"+":"")+won(n),COL={hoffman:"--a",jeafx:"--b",hoffman_my:"--c",jeafx_my:"--d"},HOW={hoffman:"매수: 눌림 봉 고가 돌파 · 매도: 목표 3배, 오를수록 수익 보호",jeafx:"매수: 오더블록 되돌림 · 매도: 직전 고점에서 전량",hoffman_my:"매수: 눌림 봉 고가 돌파 · 매도: 2배에서 절반, 나머지는 추세선",jeafx_my:"매수: 오더블록 되돌림 · 매도: 2배에서 절반, 나머지는 추세선"};
+const pm=n=>(n>0?"+":"")+won(n),COL={hoffman:"--a",jeafx:"--b",hoffman_my:"--c",jeafx_my:"--d",long:"--a",hold:"--b",wall:"--a",trend:"--c",vwap:"--a",fast:"--b",mix:"--a"},HOW={hoffman:"매수: 눌림 봉 고가 돌파 · 매도: 비용 떼고 3배, 오를수록 수익 보호",jeafx:"매수: 오더블록 되돌림 · 매도: 직전 고점(비용 떼고 3배 이상)에서 전량",hoffman_my:"매수: 눌림 봉 고가 돌파 · 매도: 비용 떼고 2배에서 절반, 나머지는 추세선",jeafx_my:"매수: 오더블록 되돌림 · 매도: 비용 떼고 2배에서 절반, 나머지는 추세선"};
 function top_(D){const n=document.getElementById("now"),w=$("div"),t=$("div","tabs");n.replaceChildren();n.style.setProperty("--k",`var(${COL[book]})`);for(const[k,v]of Object.entries(D.books)){const b=btn("",k==book,()=>{book=k;draw();scrollTo(0,0)}),i=$("i");i.style.background=`var(${COL[k]})`;b.append(i,v.name);t.append(b)}
  w.append($("strong","",D.books[book].name),$("div","sub",HOW[book]),t);n.append(w)}
 const dec=(n,m)=>m=="US"?"$"+n.toFixed(2):Math.round(n).toLocaleString("ko-KR")+"원";
@@ -43,13 +43,13 @@ function item(l1,l2,r1,r2,c){const d=$("div","item"),l=$("div"),r=$("div");l.app
 function list(app,title,rows,empty){app.append($("h2","",title));const c=$("div","card");rows.length?c.append(...rows):c.append($("div","sub",empty));app.append(c)}
 function draw(){
  const app=document.getElementById("app"),top=document.getElementById("src");app.replaceChildren();top.replaceChildren();
- const nv=document.getElementById("nav");nv.replaceChildren(...[["record","기록"],["plan","계획표"],["progress","진행상황"],["daily","하루 손익"]].map(([k,n])=>btn(n,page==k,()=>{page=k;draw();scrollTo(0,0)})));
+ const nv=document.getElementById("nav");nv.replaceChildren(...[["record","기록"],["plan","계획표"],["progress","진행"],["daily","손익"],["long","장기"],["wall","월가"],["vwap","영상"]].map(([k,n])=>btn(n,page==k,()=>{page=k;draw();scrollTo(0,0)})));
  document.getElementById("now").replaceChildren();
- if(page!="record"){const P=sets["data.json"];document.getElementById("when").textContent=P?P.updated+" 갱신":"";if(!P||!P.plan){app.append($("p","","첫 실행이 끝나면 여기에 나타납니다."));return}if(page=="daily")return dailyPage(app,P);return page=="plan"?planPage(app,P.plan):progressPage(app,P.progress,P.ready)}
+ if(page!="record"){const P=sets["data.json"];document.getElementById("when").textContent=P?P.updated+" 갱신":"";if(!P||!P.plan){app.append($("p","","첫 실행이 끝나면 여기에 나타납니다."));return}if(page=="daily")return dailyPage(app,P);if(page=="long")return longPage(app,P);if(page=="wall")return wallPage(app,P);if(page=="vwap")return vwapPage(app,P);return page=="plan"?planPage(app,P.plan):progressPage(app,P.progress,P.ready)}
  const D=sets[src];if(!D){app.append($("p","","아직 기록이 없어요. GitHub의 Actions 탭에서 ‘모의투자 실행’을 한 번 돌리면 여기에 나타납니다."));return}
  document.getElementById("when").textContent=D.updated+" 갱신 · 가상 돈 · 실제 주문 없음";
  if(sets["backtest.json"]&&sets["data.json"])top.append(btn("실시간 모의",src=="data.json",()=>{src="data.json";draw()}),btn("과거 시험",src!="data.json",()=>{src="backtest.json";draw()}));
- if(D.note)app.append($("div","warn",D.note));for(const w of D.warnings||[])app.append($("div","warn",w));
+ if(D.note)app.append($("div","warn",D.note));if(src!="data.json")limitCard(app,D.limits);for(const w of D.warnings||[])app.append($("div","warn",w));
  top_(D);const nm=s=>D.names[s]||s,B=D.books[book],S=B.stats,last=D.bench.at(-1);
  app.append($("h2","","네 가지 방식 비교"+(D.started?" · "+D.days+"거래일째":"")));const cp=$("div","card cmp");
  for(const[k,v]of Object.entries(D.books).sort((a,b)=>b[1].stats.active-a[1].stats.active)){const b=$("button"),l=$("span"),i=$("i"),r=$("span");b.setAttribute("aria-pressed",k==book);i.style.background=`var(${COL[k]})`;l.append(i,v.name);r.append($("b",cls(v.stats.active),pm(v.stats.active)),$("div","sub","전체 "+pct(v.stats.ret)+" · "+v.stats.trades+"회"));b.append(l,r);b.onclick=()=>{book=k;draw();scrollTo(0,0)};cp.append(b)}app.append(cp,$("p","sub","굵은 숫자는 매매로만 번 돈이에요. 장기 보유분은 넷 다 똑같아서 뺐습니다. 누르면 그 방식의 기록으로 바뀝니다."));
@@ -59,7 +59,7 @@ function draw(){
  if(S.trades<30)app.append($("p","sub","끝난 거래가 30회도 안 돼서, 아직은 실력인지 운인지 구분하기 어려워요."));
  app.append($("h2","","네 방식의 평가 금액 흐름"));app.append(chart(D,B));
  list(app,B.name+" · 보유 중",B.positions.map(p=>p.kind=="core"?item(nm(p.sym),"장기 보유 · "+p.date,pm(p.pnl),won(p.value),cls(p.pnl)):trade(D,p,nm(p.sym),(p.half?"절반 매도함 · ":"")+"손절 "+dec(p.stop,p.mkt)+(p.half?"":" · 목표 "+dec(p.target,p.mkt)),pm(p.pnl),won(p.value),cls(p.pnl))),"보유 종목이 없어요.");
- list(app,B.name+" · 다음 거래일 매수 대기",B.pendings.map(q=>{const d=item(nm(q.sym),q.why,dec(q.entry,q.mkt),"손절 "+dec(q.stop,q.mkt));return d}),"조건에 맞는 자리가 없어요. 없는 날이 더 많은 게 정상입니다.");
+ list(app,B.name+" · 다음 거래일 매수 대기",B.pendings.map(q=>{const d=item(nm(q.sym),q.why,dec(q.entry,q.mkt),"손절 "+dec(q.stop,q.mkt)),o=src=="data.json"&&D.replay&&Object.entries(D.replay).find(x=>x[0]==book+":"+q.sym);if(o)d.firstChild.append($("div","sub","1만 번 재현(20거래일): 목표 먼저 "+o[1][0]+"% · 손절 먼저 "+o[1][1]+"% · 둘 다 아님 "+o[1][2]+"%. 참고용"));return d}),"조건에 맞는 자리가 없어요. 없는 날이 더 많은 게 정상입니다.");
  list(app,B.name+" · 끝난 거래",B.trades.map(t=>trade(D,t,nm(t.sym)+(t.kind=="day"?" · 단타":""),t.in.slice(2)+" → "+t.out.slice(t.kind=="day"?11:2)+" · "+t.reason,pct(t.pct),sg(t.R)+"R · "+pm(t.pnl),cls(t.pnl))),"아직 끝난 거래가 없어요.");
  app.append($("p","sub","R은 처음 정한 손절폭의 몇 배를 벌거나 잃었는지예요. -1R이면 계획한 만큼 잃은 겁니다."));
 }
@@ -67,7 +67,7 @@ const card=(app,title,kids,empty)=>list(app,title,kids,empty||"");
 function timeRow(a,b,sub){const d=$("div","time"),r=$("div");r.append($("div","",b));if(sub)r.append($("div","sub",sub));d.append($("div","sub",a),r);return d}
 function check(key,text){const l=$("label","step"),i=$("input");i.type="checkbox";try{i.checked=localStorage.getItem(key)=="1"}catch{}i.onchange=()=>{try{localStorage.setItem(key,i.checked?"1":"0")}catch{}};l.append(i,$("span","",text));return l}
 function planPage(app,p){
- app.append($("h2","","일간 계획"),$("div","big",p.day));for(const a of p.alerts)app.append($("div","warn","주의 · "+a));
+ app.append($("h2","","일간 계획"),$("div","big",p.day));for(const a of p.alerts)app.append($("div","warn","주의 · "+a));crashCard(app,sets["data.json"].crash);worstCard(app,sets["data.json"].worst);
  card(app,"봇이 하는 일",p.today.map(t=>timeRow(t.time,t.do)));
  card(app,"내가 할 일",p.todo.map((t,i)=>check("d"+p.date+i,t)));
  card(app,"매수 대기",p.orders.map(o=>timeRow(o.sym,o.price+" "+o.how+", 손절 "+o.stop,o.books.join(", ")+" · "+o.why)),"조건에 맞는 자리가 없어서 새로 사지 않을 예정이에요.");
@@ -76,6 +76,11 @@ function planPage(app,p){
  const w=p.week;app.append($("h2","","주간 계획 · "+w.no+"주차"),$("div","big",w.theme));
  card(app,"이번 주 일정",w.days.map(d=>{const e=$("div","time"),r=$("div"),h=$("div");h.append($("span","",d.market+" "),$("span","st"+(d.status=="다음"||d.status=="빠짐"?" on":""),d.status));r.append(h);for(const x of d.items)r.append($("div","sub",x));e.append($("div","",d.date),r);return e}));
  card(app,"이번 주 목표",w.goals.map((t,i)=>check("w"+w.no+"-"+i,t)));app.append($("p","sub","체크 표시는 이 휴대폰에만 저장돼요."))}
+function crashCard(app,C){if(!C)return;app.append($("h2","","폭락 대비"));const c=$("div","card"),H=Object.entries(C.half).filter(x=>x[1]).map(x=>x[0]=="KR"?"국내":"미국");
+ for(const x of C.now)c.append(timeRow(x.name+(x.on?" 경보":" 평소"),"5거래일 "+pct(x.five)+" · 고점 대비 "+x.drop.toFixed(1)+"%",x.on?x.since+"부터. 20일선 위로 올라오면 꺼져요":"하루 -4% 또는 5거래일 -7%면 켜져요"));
+ c.append(timeRow("새로 살 금액",H.length?H.join("·")+" 주식은 평소의 절반":"평소대로"));const d=$("details"),t=$("table"),h=$("tr"),f=x=>x[0]+"% · "+x[2]+"일";d.append($("summary","","과거 큰 사건 때는"));
+ h.append($("th","","사건"),$("th","","코스피"),$("th","","S&P500"));t.append(h);for(const e of C.events){const r=$("tr");r.append($("td","",e.name+" "+e.date.slice(0,4)),$("td","",f(e.KR)),$("td","",f(e.US)));t.append(r)}
+ d.append(t,$("p","sub","사건 직전에서 가장 많이 내린 폭과, 직전 가격을 되찾기까지 걸린 거래일이에요. 경보는 폭락을 예측하지 못하고, 이미 내린 뒤에 켜집니다."));c.append(d);app.append(c)}
 function dailyPage(app,D){
  const K=Object.keys(D.books),rows=new Map();for(const k of K){let b=D.start;for(const[d,v]of D.books[k].equity){if(!rows.has(d))rows.set(d,{});rows.get(d)[k]=[v-b,v];b=v}}
  const R=[...rows].sort((a,b)=>a[0]<b[0]?-1:1).slice(-60);app.append($("h2","","네 방식 하루 손익 비교"),$("p","sub","0보다 위(빨강)면 번 날, 아래(파랑)면 잃은 날이에요. 네 그래프의 눈금은 같습니다. 막대를 누르면 그날 숫자가 나와요. 최근 60거래일을 보여 주고, 누적은 시작부터 전부 더한 값이에요."));
@@ -95,13 +100,70 @@ function dailyPage(app,D){
  line("누적",k=>{const e=D.books[k].equity,v=e.length?e.at(-1)[1]-D.start:0,d=$("td");d.append($("b",cls(v),(v>0?"+":"")+v.toLocaleString("ko-KR")));return d});
  for(const[d,x]of[...R].reverse())line(d.slice(5),k=>{const q=x[k],td=$("td","",q?null:"-");if(q)td.append($("b",cls(q[0]),(q[0]>0?"+":"")+q[0].toLocaleString("ko-KR")),$("span","sub",q[1].toLocaleString("ko-KR")));return td});
  line("시작",()=>$("td","",D.start.toLocaleString("ko-KR")));c.append(t);app.append(c,$("p","sub","굵은 숫자는 그날 번 돈(+)과 잃은 돈(-), 아래는 그걸 더한 내 자본(원)이에요. 장기 보유분의 오르내림도 들어 있고, 그 부분은 네 방식이 똑같습니다."))}
+function wallPage(app,D){const W=D.wall;
+ app.append($("h2","","월가 5인 위원회"),$("p","sub","버핏·린치·그레이엄·멍거·캐시 우드가 쓰던 기준을 재무제표 숫자로 옮겨 매달 한 번 투표하고, 매수가 많은 종목을 사는 가상 계좌예요. 본인들의 실제 의견이 아니고, 네 방식과 돈도 기록도 따로입니다."));
+ if(!W||!W.since){app.append($("div","card","다음 거래일부터 여기에 나타나요."));return}
+ app.append($("div","big",won(W.now)),$("div",cls(W.ret),pct(W.ret)+" · "+pm(W.now-W.start)+" (시작 "+won(W.start)+")"));
+ const g=$("div","grid");g.style.gridTemplateColumns="1fr 1fr";for(const[k,v]of[["지수 ETF였다면",pct(W.bench_ret)],["최대 하락",W.mdd.toFixed(2)+"%"]]){const d=$("div");d.append($("span","sub",k),$("b","",v));g.append(d)}app.append(g);
+ app.append($("h2","","평가 금액 흐름 · "+W.days+"거래일째"),chart({books:{wall:{name:"월가 5인",equity:W.equity}},bench:W.bench,start:W.start},null,"지수 ETF"));
+ list(app,"다음 거래일 예정",W.orders.map(o=>item(o.name,o.why,o.act,"시가",o.act=="매수"?"up":"down")),"예정된 매매가 없어요.");
+ list(app,"보유",W.rows.map(r=>item(r.name,r.date+" · "+dec(r.entry,r.mkt)+"에 매수 · 손절 "+dec(r.stop,r.mkt)+" · "+r.why,pct(r.pct),pm(r.pnl),cls(r.pnl))),"아직 없어요.");
+ for(const[m,n]of[["KR","국내"],["US","미국"]]){const T=W.table.filter(x=>x.mkt==m);if(!T.length)continue;app.append($("h2","",n+" 투표 결과 · "+W.reviewed[m]));const c=$("div","card");for(const x of T){const d=$("details","item t"),s=$("summary"),l=$("div"),r=$("div"),k=v=>W.who.filter((_,i)=>x.votes[i]==v);l.style.flex="1";l.append($("div","",x.name),$("div","sub",["매수","보유","경계","기권"].filter(v=>k(v).length).map(v=>v+" "+k(v).join("·")).join(" / ")));r.append($("div",cls(x.score),sg(x.score.toFixed(2))),$("div","sub","점수"));s.append(l,r);d.append(s);for(const[w,a]of Object.entries(x.why)){const e=$("div","step"),t=$("div");t.append($("div","",w),$("div","sub",a.join(" · ")||"자료 없음"));e.append($("span","",""),t);d.append(e)}d.append($("p","sub","재무 기준일 "+x.end));c.append(d)}app.append(c)}
+ list(app,"사고판 기록",W.log.map(x=>item(x.name+" "+x.act,x.t+" · "+dec(x.price,x.mkt)+" · "+x.why,"","")),"아직 없어요.");
+ app.append($("p","sub","점수는 (매수 - 경계) ÷ 투표한 사람 수예요. +0.3 이상이면 살 후보, -0.3 이하면 팝니다. 비용까지 넣은 손실이 20%면 바로 팝니다."))}
+function vwapPage(app,D){const V=D.vwap;
+ app.append($("h2","","영상 방법 (9 EMA + VWAP)"),$("p","sub","보내준 영상의 매매법을 원본과 고친 방식 두 가지로 돌리는 가상 계좌예요. 시작 금액은 각각 2,000만 원입니다. 과거 시험에서는 둘 다 아무 때나 산 것보다 낫지 않았어요."));
+ if(!V||!V.since){app.append($("div","card","다음 거래일부터 여기에 나타나요."));return}
+ const F=V.fast,box=(n,x,say,w)=>{app.append($("h2","",n),$("p","sub",say),$("div","big",won(x.now)),$("div",cls(x.ret),pct(x.ret)+" · "+pm(x.now-V.start)));const g=$("div","grid");g.style.gridTemplateColumns="1fr 1fr 1fr";for(const[k,v]of w){const d=$("div");d.append($("span","sub",k),$("b","",v));g.append(d)}app.append(g)},p=v=>v==null?"-":v+"%";
+ box("고친 방식 (일봉 스윙)",V,"9일선이 20일 VWAP을 위로 뚫으면 다음 날 시가에 사고, 아래로 내려가면 다음 날 시가에 팝니다. 손실 20%면 바로 매도해요.",[["지수 ETF였다면",pct(V.bench_ret)],["끝난 거래",V.trades+"번"],["승률",p(V.win)]]);
+ app.append(chart({books:{vwap:{name:"고친 방식",equity:V.equity}},bench:V.bench,start:V.start},null,"지수 ETF"));
+ list(app,"다음 거래일 매수 후보",V.orders.map(o=>item(o.name,"9일선이 20일 VWAP을 위로 뚫음","매수","시가","up")),"아직 없어요.");
+ list(app,"보유",V.rows.map(r=>item(r.name,r.date+" · "+dec(r.entry,r.mkt)+"에 매수 · 손절 "+dec(r.stop,r.mkt)+(r.out?" · 다음 거래일 매도":""),pct(r.pct),pm(r.pnl),cls(r.pnl))),"아직 없어요.");
+ if(V.log.length)list(app,"사고판 기록",V.log.map(x=>item(x.name+" "+x.act,x.t+" · "+dec(x.price,x.mkt)+" · "+x.why,"","")));
+ box("영상 원본 (3분봉 단타)",F,"SPY·QQQ·IWM을 하루 안에 사고팝니다. 영상은 옵션으로 하지만 무료 옵션 시세가 없어 ETF 가격으로 계산해요.",[["하루 단위","당일 청산"],["끝난 거래",F.trades+"번"],["승률",p(F.win)]]);
+ list(app,"원본 최근 거래",F.last.map(x=>item(x.sym+(x.side>0?" 상승 쪽":" 하락 쪽"),x.day+" "+x.in+" ~ "+x.out+" (미국 시각)",x.pct.toFixed(2)+"%","",cls(x.pct))),"아직 없어요.")}
+function worstCard(app,R){if(!R||!R.length)return;app.append($("h2","","최악의 날이 오면"),$("p","sub","들고 있는 주식이 하루에 전부 8%, 15% 빠졌을 때 계좌가 잃는 돈이에요. QLD는 두 배로 계산합니다."));const c=$("div","card"),t=$("table"),h=$("tr");h.append(...["계좌","주식 비중","-8%","-15%"].map(x=>$("th","",x)));t.append(h);for(const r of R){const e=$("tr");e.append($("td","",r.name),$("td","",r.stock+"%"),...r.drops.map(d=>$("td",cls(d.won),pm(d.won)+" ("+d.pct.toFixed(1)+"%)")));t.append(e)}c.append(t);app.append(c)}
+function mixCard(app,M){if(!M)return;app.append($("h2","","80:20 계좌"),$("p","sub","80%는 지수 ETF(KODEX 200, VOO)를 사서 계속 들고, 20%는 호프먼 + 내 매도 규칙으로 스윙하는 가상 계좌예요. 처음에 한 번 나누고 다시 맞추지 않습니다."));
+ if(!M.since){app.append($("div","card","다음 거래일부터 여기에 나타나요."));return}
+ app.append($("div","big",won(M.now)),$("div",cls(M.ret),pct(M.ret)+" · "+pm(M.now-M.start)+" (시작 "+won(M.start)+")"));
+ const g=$("div","grid"),S=M.swing;g.style.gridTemplateColumns="1fr 1fr";for(const[k,v]of[["지수 80%",pct(M.long.ret)],["스윙 20%",pct(S.ret)],["전부 지수였다면",pct(M.bench_ret)],["최대 하락",M.mdd.toFixed(1)+"%"]]){const d=$("div");d.append($("span","sub",k),$("b","",v));g.append(d)}app.append(g);
+ app.append(chart({books:{mix:{name:"80:20",equity:M.equity}},bench:M.bench,start:M.start},null,"전부 지수"));
+ list(app,"지수 장기 80%",M.long.rows.map(r=>item(r.name,r.on?"계속 보유":"다음 거래일 시가에 매수",won(r.now),pct(r.ret),cls(r.ret))));
+ list(app,"스윙 20% 보유",S.rows.map(r=>item(r.name,r.date+" · "+dec(r.entry,r.mkt)+"에 매수 · 손절 "+dec(r.stop,r.mkt),pm(r.pnl),"",cls(r.pnl))),"아직 없어요.");
+ list(app,"스윙 매수 대기",S.orders.map(o=>item(o.name,"손절 "+dec(o.stop,o.mkt),dec(o.entry,o.mkt),"돌파하면 매수","up")),"아직 없어요.");
+ if(S.log.length)list(app,"스윙 끝난 거래",S.log.map(x=>item(x.name,x.in+" ~ "+x.out+" · "+x.why,pct(x.pct),pm(x.pnl),cls(x.pnl))))}
+function trendCard(app,T){if(!T)return;app.append($("h2","","지수 추세 계좌"),$("p","sub","네 방식은 현금이 많아 호황을 놓칩니다. 지수를 계속 들고 있을 때와, 추세가 꺾이면 빠질 때를 비교해요. 하락은 줄지만 호황 수익도 줄어드는 규칙입니다. 이 계좌는 KODEX 200과 VOO가 200일선 위면 들고, 주말 종가가 3% 넘게 아래로 내려가면 현금으로 기다려요."));
+ if(!T.since){app.append($("div","card","다음 거래일부터 여기에 나타나요."));return}
+ app.append($("div","big",won(T.now)),$("div",cls(T.ret),pct(T.ret)+" · "+pm(T.now-T.start)+" (시작 "+won(T.start)+")"));
+ const g=$("div","grid");g.style.gridTemplateColumns="1fr 1fr 1fr";for(const[k,v]of[["계속 보유",pct(T.bench_ret)],["최대 하락",T.mdd.toFixed(1)+"%"],["보유 시 하락",T.bench_mdd.toFixed(1)+"%"]]){const d=$("div");d.append($("span","sub",k),$("b","",v));g.append(d)}app.append(g);
+ app.append(chart({books:{trend:{name:"추세 따라 사고팔기",equity:T.equity}},bench:T.bench,start:T.start},null,"계속 보유"));
+ list(app,"지금 상태",T.rows.map(r=>item(r.name,r.say+(r.gap==null?"":" · 200일선보다 "+(r.gap>0?"+":"")+r.gap+"%"),won(r.now),"")));if(T.log.length)list(app,"지수 ETF 사고판 기록",T.log.map(x=>item((x.mkt=="KR"?"KODEX 200 ":"VOO ")+x.act,x.t+" · "+dec(x.price,x.mkt)+" · "+x.why,"","")))}
+function longPage(app,D){const L=D.long;mixCard(app,D.mix);trendCard(app,D.trend);
+ app.append($("h2","","국내 장기투자"),$("p","sub","네 방식과 돈도 기록도 따로예요. 200일선 위에 있는 활발한 코스피 대형주 5개를 "+won(4e6)+"씩 사고, 위험해지면 빠집니다."));
+ const R=$("div","card");for(const[k,v]of[["사는 기준","200일 평균선 위에 있는 종목만"],["비상 매도","비용까지 넣어 20% 손실이면 바로 (종목당 약 80만 원)"],["추세 매도","주말 종가가 200일선보다 3% 넘게 아래면 다음 거래일"],["다시 사기","주말 종가가 200일선 위로 올라오면 다음 거래일"]]){const e=$("div","time");e.append($("b","",k),$("div","",v));R.append(e)}
+ if(!L||!L.since){app.append($("div","card",L&&L.wait||"다음 국내 거래일 종가에 5종목을 삽니다. 그날 저녁부터 여기에 나타나요."),$("h2","","규칙"),R);return}
+ app.append($("div","big",won(L.now)),$("div",cls(L.ret),pct(L.ret)+" · "+pm(L.now-L.start)+" (시작 "+won(L.start)+")"));
+ const g=$("div","grid");g.style.gridTemplateColumns="1fr 1fr";for(const[k,v]of[["안 팔았다면",pct(L.hold_ret)],["코스피200 ETF였다면",pct(L.bench_ret)],["최대 하락",L.mdd.toFixed(2)+"%"],["안 팔았을 때 최대 하락",L.hold_mdd.toFixed(2)+"%"]]){const d=$("div");d.append($("span","sub",k),$("b","",v));g.append(d)}app.append(g);
+ app.append($("h2","","평가 금액 흐름 · "+L.days+"거래일째"),chart({books:{long:{name:"위험하면 빠지기",equity:L.equity},hold:{name:"계속 보유",equity:L.hold}},bench:L.bench,start:L.start},null,"코스피200 ETF"));
+ list(app,"종목",L.rows.map(r=>{const e=item(r.name,r.out?"현금으로 대기 중 · 200일선 위로 올라오면 다시 삽니다":r.date+" · "+dec(r.entry,"KR")+"에 매수, 지금 "+dec(r.last,"KR")+" · 비상 매도 "+dec(r.stop,"KR")+(r.div?" · 배당 "+won(r.div):""),pct(r.pct)+" · 손익비 "+sg(r.R.toFixed(2)),pm(r.pnl),cls(r.pnl));e.firstChild.append($("div","sub",r.why));return e}));
+ list(app,"사고판 기록",L.log.map(x=>item(x.name+" "+x.act,x.t+" · "+dec(x.price,"KR")+" · "+x.why,"","")),"아직 없어요.");
+ app.append($("h2","","규칙"),R,$("p","sub","손익은 수수료와 세금을 뗀 금액이에요(보유 중인 종목은 지금 판다고 보고 계산). 손익비 +3은 정해 둔 최대 손실의 3배를 벌었다는 뜻입니다."))}
 function meter(v,max,c){const b=$("div","bar"),f=$("div");f.style.width=Math.min(100,v/max*100)+"%";f.style.background=c;b.append(f);return b}
 function readyCard(app,ready){if(!ready)return;app.append($("h2","","실전 준비도"),$("p","sub","미리 정한 다섯 조건을 채운 정도예요. 실전에서 돈을 벌 확률이 아닙니다. 누르면 조건이 나와요."));
  const c=$("div","card");for(const r of ready){const d=$("details","item t"),s=$("summary"),l=$("div"),q=$("div");l.style.flex="1";l.append($("div","",r.name),meter(r.score,100,`var(${COL[r.key]})`),$("div","sub",r.verdict+" · 조건 "+r.passed+"/5"));q.append($("div","big",r.score+"%"));s.append(l,q);d.append(s);
   for(const x of r.rules){const e=$("div","step"),t=$("div");t.append($("div","",x.name),$("div","sub",x.note));e.append($("span","",x.ok?"✓":"○"),t);d.append(e)}c.append(d)}app.append(c)}
+function limitCard(app,L){if(!L)return;const p=x=>Math.round(x*1000)/10+"%";app.append($("h2","","하루 손실 한도 비교 · "+L.pair.map(p).join(" 와 ")),$("p","sub",L.say));const c=$("div","card"),t=$("table"),h=$("tr");
+ h.append(...["방식","한도","매매 손익","최악의 날","최대 하락","막은 매수"].map(x=>$("th","",x)));t.append(h);for(const r of L.rows)r.sides.forEach((s,i)=>{const e=$("tr");e.append($("td","",i?"":r.name),$("td","",p(s.limit)),$("td",cls(s.active),(s.active>0?"+":"")+s.active.toLocaleString("ko-KR")),$("td","",s.worst.toFixed(2)+"%"),$("td","",s.mdd.toFixed(2)+"%"),$("td","",s.blocked+"번"));t.append(e)});
+ c.append(t);app.append(c)}
+function aiCard(app,ai){if(!ai)return;app.append($("h2","","다섯 번째 계좌 · 종목 고르는 AI"),$("p","sub","정식 심사를 통과하면 저절로 열리는 가상 계좌예요. 실제 주문은 하지 않습니다. 누르면 자세히 나와요."));
+ const c=$("div","card");for(const x of ai){const d=$("details","item t"),s=$("summary"),l=$("div"),q=$("div");l.style.flex="1";l.append($("div","",x.name),meter(x.equity?x.live_days:x.days,x.equity?100:x.goal,"var(--ink)"),$("div","sub",x.text));
+  if(x.equity){const r=(x.equity.at(-1)[1]/x.start-1)*100;q.append($("div","big "+cls(r),pct(r)))}s.append(l,q);d.append(s);const row=(m,a,b)=>{const e=$("div","step"),t=$("div");t.append($("div","",a),$("div","sub",b));e.append($("span","",m),t);d.append(e)};
+  if(!x.looks.length)row("○","정식 심사","학습 자료 "+x.goal+"거래일에 첫 심사 · 기준 "+x.need+"%");for(const k of x.looks)row(k.ok?"✓":"○",k.date+" 정식 심사","근거 "+k.sure+"% / 기준 "+k.need+"%");
+  if(x.equity){row("·","평가 금액 "+won(x.equity.at(-1)[1]),"그냥 보유했다면 "+won(x.bench.at(-1)[1]));for(const r of x.rules)row(r.ok?"✓":"○",r.name,r.note);for(const p of x.pendings)row("·","살 예정 "+p.name,"다음 거래일 시가 · 오를 확률 계산값 "+Math.round(p.p*100)+"%");for(const p of x.positions)row("·","보유 "+p.name,p.date+" 매수 · "+p.bars+"/5거래일 · "+pct(p.pct));for(const t of x.trades.slice(0,20))row("·",t.name+" "+pct(t.pct),t.in+" → "+t.out+" · "+pm(t.pnl))}
+  c.append(d)}app.append(c)}
 function progressPage(app,g,ready){
  app.append($("h2","","모의투자 진행상황"),$("div","big",Math.min(g.days,g.goal)+" / "+g.goal+"거래일"),meter(g.days,g.goal,"var(--ink)"),$("div","sub",g.started+" 시작 · "+(g.finish?"예상 종료 "+g.finish:"목표를 채웠어요. 계속 돌려도 괜찮아요")));
- readyCard(app,ready);
+ readyCard(app,ready);aiCard(app,sets["data.json"].ai);limitCard(app,sets["data.json"].limits);
  card(app,"단계",g.steps.map(s=>{const d=$("div","step"),r=$("div");r.append($("div","",s.name),$("div","sub",s.note));d.append($("span","",s.done?"✓":"○"),r);return d}));
  card(app,"방식별 거래 수",g.trades.map(t=>{const d=$("div");d.style.padding="8px 0";const h=$("div","row");h.style.cssText="margin:0;justify-content:space-between";h.append($("span","",t.name),$("b","",t.n+" / "+t.goal+"회"));d.append(h,meter(t.n,t.goal,`var(${COL[t.key]})`),$("div","sub","스윙 "+t.swing+"회 · 단타 "+t.day+"회"));return d}));
  app.append($("p","sub","30회는 최소한의 기준이에요. 못 채운 방식은 1등이어도 운일 수 있습니다."));
@@ -120,9 +182,9 @@ function candles(all,t){const first=t.log[0].t,end=t.log.at(-1).t,i0=all.findInd
  for(const g of t.log){const i=bars.findLastIndex(b=>b[0]<=g.t);if(i<0)continue;const buy=g.act=="매수",px=x(i),py=buy?Math.min(y(bars[i][3])+6,H-34):Math.max(y(bars[i][2])-6,14),k=buy?1:-1;s.append(E("path",{d:`M${px} ${py}l-5 ${9*k}h10z`,fill:"var(--ink)",stroke:"var(--card)"}))}
  s.append(E("text",{x:L,y:H-4,"font-size":10,fill:"var(--sub)"},bars[0][0].slice(t.kind=="day"?11:2)),E("text",{x:W-R,y:H-4,"font-size":10,"text-anchor":"end",fill:"var(--sub)"},bars.at(-1)[0].slice(t.kind=="day"?11:2)));
  const box=$("div");box.append(s,$("div","sub","▲ 매수  ▼ 매도 · 빨강 상승, 파랑 하락"));return box}
-function chart(D,B){
+function chart(D,B,bn="그냥 보유"){
  const box=$("div","card");
- const ser=Object.entries(D.books).map(([k,b])=>[b.name,b.equity,COL[k]]).concat([["그냥 보유",D.bench,"--n"]]).filter(s=>s[1].length);
+ const ser=Object.entries(D.books).map(([k,b])=>[b.name,b.equity,COL[k]]).concat([[bn,D.bench,"--n"]]).filter(s=>s[1].length);
  const lg=$("div","legend");for(const[n,,c]of ser){const s=$("span"),i=$("i");i.style.background=`var(${c})`;s.append(i,n);lg.append(s)}box.append(lg);
  const days=[...new Set(ser.flatMap(s=>s[1].map(p=>p[0])))].sort();
  if(days.length<2){box.append($("div","sub","이틀 치 이상 쌓이면 그래프가 나와요."));return box}

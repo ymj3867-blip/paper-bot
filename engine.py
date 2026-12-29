@@ -1,9 +1,11 @@
 """가상 계좌: 체결, 손절, 절반 매도, 비용, 기록을 담당합니다. 실제 주문 기능은 없습니다."""
 from datetime import timedelta
 import pandas as pd
+import crash
 from strategies import (Bars, hoffman_setup, jeafx_zone, jeafx_intraday, trendline_broken, rsi_note, won)
 
 # 매수 규칙은 같게 두고 매도만 바꿔서 비교합니다.
+# 손익비는 모두 세금·수수료·미끄러짐을 뗀 뒤 손에 남는 돈으로 계산합니다.
 # trail : 호프먼 원래 매도 (목표 3배, 50/80/90% 도달마다 그만큼 수익 보호)
 # target: JeaFX 원래 매도 (직전 고점까지 전량 보유)
 # half  : 내 매도 규칙 (2배에서 절반, 나머지는 본전 손절 + 추세선 이탈)
@@ -37,6 +39,26 @@ class Costs:
         self.slip = c["미끄러짐"]
         self.div_tax = c["국내_배당세"] if kr else c["미국_배당세"]
 
+    def paid(self, entry):
+        """한 주를 살 때 실제로 나가는 돈."""
+        return entry * (1 + self.buy_fee)
+
+    def net(self, price):
+        """이 가격에 팔면 손에 들어오는 돈."""
+        return price * (1 - self.slip) * (1 - self.sell_fee)
+
+    def price_for(self, money):
+        """손에 이만큼 들어오려면 필요한 가격."""
+        return money / ((1 - self.slip) * (1 - self.sell_fee))
+
+    def share(self, entry, stop):
+        """손절될 때 잃는 돈 중에서 세금·수수료·체결 오차가 차지하는 비중."""
+        return 1 - (entry / (1 + self.slip) - stop) / (self.paid(entry) - self.net(stop))
+
+    def reward(self, entry, stop, times):
+        """손절 때 잃는 돈(비용 포함)의 몇 배를 비용을 떼고 벌 수 있는 가격."""
+        return self.price_for(self.paid(entry) + times * (self.paid(entry) - self.net(stop)))
+
 
 def note(book, p, date, act, price, why, pct=None):
     """언제, 얼마에, 왜 사고팔았는지 기록."""
@@ -46,32 +68,56 @@ def note(book, p, date, act, price, why, pct=None):
 
 
 def open_position(book, cfg, mkt, sym, price, stop, date, fx, equity, max_pos, exit_mode, kind="swing",
-                  goal=None, why="", market_up=None, extra=None):
+                  goal=None, why="", market_up=None, extra=None, room=float("inf"), size=1.0):
     """잃을 금액(1%)에서 거꾸로 수량을 계산합니다. 못 사면 None."""
     k, risk = Costs(cfg, mkt), cfg["위험관리"]
     price *= 1 + k.slip
     dist = price - stop
     if dist <= 0 or not risk["손절폭_최소"] <= dist / price <= risk["손절폭_최대"]:
         return None
+    if goal and goal < k.reward(price, stop, 3):  # 직전 고점까지 가도 비용을 떼면 1:3이 안 되는 자리
+        return None
+    lose = k.paid(price) - k.net(stop)  # 손절되면 한 주에 실제로 잃는 돈
     bucket = book["cash"][mkt] + sum(p["qty"] * p["last"] * p["fx"] for p in book["positions"]
                                      if p["mkt"] == mkt and p["kind"] != "core")
-    amount = min(equity * risk["한번에_잃을_최대_비율"] / dist * price, bucket / max_pos,
-                 book["cash"][mkt] / (1 + k.buy_fee))
+    amount = min(equity * risk["한번에_잃을_최대_비율"] / lose * price, bucket / max_pos,
+                 book["cash"][mkt] / (1 + k.buy_fee)) * size
+    if size < 1:
+        why += " · 폭락 경보 중이라 평소의 절반만 매수"
     if amount < 1000:
         return None
     qty = amount / (price * fx)
+    if qty * lose * fx > room:  # 바로 손절되면 하루 손실 한도를 넘을 수 있음
+        book.setdefault("blocked", []).append([date[:10], sym])
+        return None
     cost = amount * (1 + k.buy_fee)
     book["cash"][mkt] -= cost
-    target = price + dist * (2 if exit_mode == "half" else 3)
+    target = k.reward(price, stop, 2 if exit_mode == "half" else 3)
     if exit_mode == "target" and goal:
         target = max(target, goal)
     p = {"sym": sym, "mkt": mkt, "kind": kind, "qty": qty, "qty0": qty, "entry": price, "stop": stop, "stop0": stop,
          "r": dist, "target": target, "exit": exit_mode,
          "half": False, "peak": price, "low": price, "date": date, "bars": 0, "cost": cost, "back": 0.0,
-         "why": why, "log": [], "market_up": market_up, "risk": qty * dist * fx, "last": price, "fx": fx, "exit_next": None, **(extra or {})}
+         "why": why, "log": [], "market_up": market_up, "risk": qty * lose * fx, "last": price, "fx": fx, "exit_next": None, **(extra or {})}
     book["positions"].append(p)
     note(book, p, date, "매수", price, why)
     return p
+
+
+def skip(cfg, meta, k, sym, price, stop, market_up=None):
+    """호프먼 매수에서 거를 자리. JeaFX는 과거 거래가 너무 적어 판단을 미루고 원래 규칙대로 둡니다."""
+    if meta["strategy"] != "hoffman":
+        return False
+    r = cfg["위험관리"]
+    return (sym in r.get("호프먼_제외_종목", [])                                      # 움직임이 작아 비용을 못 이김
+            or (market_up is False and r.get("호프먼_약한_시장에서_쉬기", False))     # 지수가 전날 20일선 아래
+            or k.share(price * (1 + k.slip), stop) > r.get("호프먼_비용_최대_비중", 1))  # 손절폭이 좁아 비용 부담이 큼
+
+
+def sure(cfg, k, price, stop, market_up, size):
+    """단타를 해도 되는 드문 자리: 지수가 20일선 위, 폭락 경보 없음, 비용이 손실의 15% 이하. 이겨야만 하는 자리라는 뜻은 아닙니다."""
+    d = cfg["단타"]
+    return not d.get("확실한_자리만") or (market_up is True and size == 1 and k.share(price * (1 + k.slip), stop) <= d["비용_최대_비중"])
 
 
 def loss_type(p, pnl, reason):
@@ -130,8 +176,9 @@ def manage_bar(book, cfg, p, o, h, l, date, fx):
     if h >= p["target"] and not p["half"]:
         price = max(o, p["target"])
         if p["exit"] == "half":
-            sell(book, cfg, p, p["qty"] / 2, price, date, fx, "손절폭의 2배 상승, 손절선을 본전으로 올림")
-            p["half"], p["stop"] = True, p["entry"]
+            sell(book, cfg, p, p["qty"] / 2, price, date, fx, "비용을 떼고 손익비 2배, 손절선을 본전으로 올림")
+            k = Costs(cfg, p["mkt"])
+            p["half"], p["stop"] = True, k.price_for(k.paid(p["entry"]))
         else:
             p["peak"] = max(p["peak"], price)
             sell(book, cfg, p, p["qty"], price, date, fx, "목표 도달")
@@ -155,6 +202,12 @@ def try_fill(order, o, h, l, prev_close, gap):
     return min(o, order["entry"])
 
 
+def close_fill(q, h, l, c, chase):
+    """종가 매수: 장중에 자리에 닿았고 종가도 조건을 지켰으면 종가에 삽니다. 매수 가격보다 너무 오른 채 끝나면 사지 않습니다."""
+    ok = h >= q["entry"] and c >= q["entry"] if q["type"] == "stop" else l <= q["entry"] and c > q["stop"]
+    return c if ok and c <= q["entry"] * (1 + chase) else None
+
+
 def stopped_same_bar(order_type, p, o, l, c):
     """산 봉 안에서 손절까지 갔는지. 되돌림 매수는 산 뒤에 저가가 나오므로 확실하고,
     돌파 매수는 순서를 알 수 없어서 양봉이면 저가가 먼저, 음봉이면 고가가 먼저였다고 봅니다."""
@@ -165,6 +218,20 @@ def stopped_same_bar(order_type, p, o, l, c):
 
 def total_equity(book):
     return sum(book["cash"].values()) + sum(p["qty"] * p["last"] * p["fx"] for p in book["positions"])
+
+
+def stop_risk(p, k):
+    """지금 가격에서 손절선까지 밀리면 줄어드는 돈(파는 비용 포함)."""
+    return max(p["last"] - k.net(p["stop"]), 0) * p["qty"] * p["fx"] if p["kind"] != "core" else 0.0
+
+
+def loss_room(book, cfg, mkt, date):
+    """오늘 더 잃어도 되는 돈. 하루 한도(전날 계좌 잔액의 몇 %)에서 오늘 이미 잃은 돈과,
+    들고 있는 종목이 전부 손절될 때 잃을 돈을 미리 뺍니다. 장 시작 전에 아는 값만 씁니다."""
+    now = total_equity(book)
+    base = next((v for d, v in reversed(book["equity"]) if d < date), now)
+    return (base * cfg["위험관리"].get("하루_최대_손실_비율", 0.03) - max(base - now, 0)
+            - sum(stop_risk(p, Costs(cfg, mkt)) for p in book["positions"] if p["mkt"] == mkt))
 
 
 def event_soon(cfg, mkt, date):
@@ -197,6 +264,8 @@ def process_day(book, meta, cfg, mkt, date, data, fx, kr_syms, m5=None, live=Tru
     risk, hold = cfg["위험관리"], cfg["보유기간"]
     max_pos = risk["국내_최대_종목"] if mkt == "KR" else risk["미국_최대_종목"]
     k = Costs(cfg, mkt)
+    room = loss_room(book, cfg, mkt, date)
+    size = crash.scale(data, mkt, date)
 
     # 1) 보유 종목 관리
     for p in [x for x in book["positions"] if x["mkt"] == mkt]:
@@ -239,14 +308,16 @@ def process_day(book, meta, cfg, mkt, date, data, fx, kr_syms, m5=None, live=Tru
         held = [p for p in book["positions"] if p["mkt"] == mkt and p["kind"] != "core"]
         if not i or len(held) >= max_pos or any(p["sym"] == q["sym"] for p in held):
             continue
-        price = try_fill(q, b.o[i], b.h[i], b.l[i], b.c[i - 1], risk["시가_급등시_매수취소"])
-        if price is None:
+        late, gap = risk.get("매수_시점") == "종가", risk["시가_급등시_매수취소"]
+        price = close_fill(q, b.h[i], b.l[i], b.c[i], gap) if late else try_fill(q, b.o[i], b.h[i], b.l[i], b.c[i - 1], gap)
+        if price is None or skip(cfg, meta, k, q["sym"], price, q["stop"], market_up):
             continue
         p = open_position(book, cfg, mkt, q["sym"], price, q["stop"], date, fx, equity, max_pos, meta["exit"],
-                          goal=q["goal"], why=q["why"], market_up=market_up, extra=rsi_note(b, i - 1))
+                          goal=q["goal"], why=q["why"], market_up=market_up, extra=rsi_note(b, i - 1), room=room, size=size)
         if p:
+            room -= p["risk"]
             p["bars"], p["last"] = 1, b.c[i]
-            if stopped_same_bar(q["type"], p, b.o[i], b.l[i], b.c[i]):
+            if not late and stopped_same_bar(q["type"], p, b.o[i], b.l[i], b.c[i]):
                 p["low"] = p["stop"]
                 sell(book, cfg, p, p["qty"], p["stop"], date, fx, "산 날 바로 손절")
     book["pendings"] = [q for q in book["pendings"] if q["mkt"] != mkt]
@@ -270,7 +341,7 @@ def process_day(book, meta, cfg, mkt, date, data, fx, kr_syms, m5=None, live=Tru
 
     # 4) 단타 재현 (국내, 5분봉)
     if mkt == "KR" and m5 and cfg["단타"]["사용"]:
-        day_trades(book, meta, cfg, date, m5, max_pos, market_up)
+        day_trades(book, meta, cfg, date, m5, max_pos, market_up, room, size)
 
     # 5) 종가 기준 정리
     ev = event_soon(cfg, mkt, date)
@@ -298,6 +369,10 @@ def process_day(book, meta, cfg, mkt, date, data, fx, kr_syms, m5=None, live=Tru
             if i is None or any(p["sym"] == s and p["kind"] != "core" for p in book["positions"]):
                 continue
             q = setup_for(meta["strategy"], b, i)
+            if q and skip(cfg, meta, k, s, q["entry"], q["stop"]):
+                continue
+            if q and q["goal"] and q["goal"] < k.reward(q["entry"] * (1 + k.slip), q["stop"], 3):
+                continue  # 비용을 떼면 1:3이 안 되는 자리
             if q and risk["손절폭_최소"] <= 1 - q["stop"] / q["entry"] <= risk["손절폭_최대"]:
                 book["pendings"].append({"sym": s, "mkt": mkt, "type": q["type"], "date": date,
                                          "entry": float(q["entry"]), "stop": float(q["stop"]),
@@ -310,7 +385,7 @@ def process_day(book, meta, cfg, mkt, date, data, fx, kr_syms, m5=None, live=Tru
         book["equity"].append([date, eq])
 
 
-def day_trades(book, meta, cfg, date, m5, max_pos, market_up=None):
+def day_trades(book, meta, cfg, date, m5, max_pos, market_up=None, room=float("inf"), size=1.0):
     """장이 끝난 뒤 5분봉을 처음부터 다시 돌리며, 그 시각까지의 정보만으로 단타를 재현합니다."""
     d, gap = cfg["단타"], cfg["위험관리"]["시가_급등시_매수취소"]
     today = {}
@@ -355,14 +430,16 @@ def day_trades(book, meta, cfg, date, m5, max_pos, market_up=None):
                     if q and q["made"] < start:
                         q = None
                 price = try_fill(q, b5.o[i], b5.h[i], b5.l[i], b5.c[i - 1], gap) if q else None
-                if price is None:
+                k = Costs(cfg, "KR")
+                if price is None or skip(cfg, meta, k, s, price, q["stop"], market_up) or not sure(cfg, k, price, q["stop"], market_up, size):
                     continue
                 pos = open_position(book, cfg, "KR", s, price, q["stop"], f"{date} {t}", 1.0,
                                     total_equity(book), max_pos, meta["exit"], "day",
                                     goal=q["goal"], why=q["why"], market_up=market_up,
-                                    extra=rsi_note(b5, i - 1))
+                                    extra=rsi_note(b5, i - 1), room=room, size=size)
                 if pos:
                     count += 1
+                    room -= pos["risk"]
                     pos["last"] = b5.c[i]
                     if stopped_same_bar(q["type"], pos, b5.o[i], b5.l[i], b5.c[i]):
                         pos["low"] = pos["stop"]

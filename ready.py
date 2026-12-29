@@ -38,7 +38,7 @@ def check(books, stats, days, bench_ret):
         score = sum(20 * (part if part is not None else float(ok)) for _, ok, part, _ in rules)
         passed = sum(bool(ok) for _, ok, _, _ in rules)
         out.append({"key": key, "name": meta["name"], "score": int(score), "passed": passed, "luck": luck,
-                    "verdict": "신호만 받아 직접 주문하는 단계 검토" if passed == 5 else "아직 실전 불가",
+                    "verdict": "신호만 받아 직접 주문하는 단계 검토" if passed == 5 else "아직 실전 불가" if enough else f"판단 보류 (거래 {len(t)}/{MIN_TRADES}번)",
                     "rules": [{"name": n, "ok": bool(ok), "note": x} for n, ok, _, x in rules]})
     return out
 

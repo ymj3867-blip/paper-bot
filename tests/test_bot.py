@@ -83,11 +83,11 @@ def m5_day(seed, days=38, p0=50000):
     return Bars(f), Bars(h)
 
 def test_day_trades_close_same_day_and_cash_balances():
-    m5 = {str(i): m5_day(i) for i in range(12)}; seen = {}
+    m5 = {str(i): m5_day(i) for i in range(12)}; seen = {}; cfg = copy.deepcopy(CFG); cfg["단타"]["확실한_자리만"] = False; cfg["위험관리"]["호프먼_비용_최대_비중"] = 1
     for key, meta in engine.BOOKS.items():
         b = engine.new_book(CFG)
         for d in pd.bdate_range("2026-08-03", periods=38).strftime("%Y-%m-%d"):
-            engine.day_trades(b, meta, CFG, d, m5, 5)
+            engine.day_trades(b, meta, cfg, d, m5, 5)
             assert not b["positions"]
         for t in b["trades"]: assert t["in"][:10] == t["out"][:10] and t["in"] <= t["out"] and t["why"] and len(t["log"]) >= 2 and t["kind"] == "day"
         assert b["cash"]["KR"] == pytest.approx(1e7 + sum(t["pnl"] for t in b["trades"]), abs=len(b["trades"]) + 1)
