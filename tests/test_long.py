@@ -115,7 +115,7 @@ def test_four_books_do_not_change(fake, monkeypatch):
     monkeypatch.setattr(longhold, "process", lambda *x: None)
     go(monkeypatch, DAYS); b = json.loads(bot.STATE.read_text())
     assert len(a["long"]["equity"]) > 50 and not b["long"]["equity"]
-    a.pop("long"); b.pop("long"); assert a == b
+    [x.pop(k) for x in (a, b) for k in ("long", "compare")]; assert a == b
 
 
 def test_starts_midway_from_old_state(fake, monkeypatch):

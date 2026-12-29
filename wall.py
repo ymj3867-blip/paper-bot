@@ -184,7 +184,7 @@ def judge(f, date, price):
 
 # ---------- 가상 계좌 ----------
 def new():
-    return {"start": START, "since": None, "cash": {m: START / 2 for m in BENCH}, "positions": [], "orders": [], "trades": [],
+    return {"v": 2, "start": START, "since": None, "cash": {m: START / 2 for m in BENCH}, "positions": [], "orders": [], "trades": [],
             "equity": [], "bench": {}, "month": {}, "last": {}, "review": {}, "log": []}
 
 
@@ -276,6 +276,8 @@ def review(acc, mkt, date, data, pool, books):
 def step(path, cfg, data, fx, pool, last, load, get=fetch):
     """봇이 처리한 날까지 따라갑니다. 끝까지 성공했을 때만 bot.py가 결과를 파일에 씁니다."""
     acc = json.loads(path.read_text(encoding="utf-8")) if path.exists() else new()
+    if acc.get("v") != 2:  # 국내 주식에 환율이 섞였던 기록은 버리고 새로 시작
+        acc = new()
     if any(last[m] > acc["last"].get(m, "") for m in ("US",)):
         data = {**load(), **data}
     todo = []
@@ -284,7 +286,7 @@ def step(path, cfg, data, fx, pool, last, load, get=fetch):
         after = acc["last"].get(m)
         todo += [(d, m) for d in (days[-1:] if after is None else [d for d in days if d > after])]
     for d, m in sorted(todo):
-        process(acc, cfg, m, d, data, pool[m], fx(d), get)
+        process(acc, cfg, m, d, data, pool[m], fx(d) if m == "US" else 1.0, get)
     return acc
 
 

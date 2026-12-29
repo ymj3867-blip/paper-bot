@@ -13,6 +13,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 import pandas as pd
 import ai_book
+import compare
 import crash
 import daily
 import learn
@@ -244,7 +245,7 @@ def report(v, state):
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     name = lambda s: v["names"].get(s, s)
     pct = lambda x: "-" if x is None else f"{x:+.2f}%"
-    md = [f"## {v['updated'][:10]} 모의투자 포트폴리오 ({v['days']}거래일째)", "",
+    md = [f"## {v['updated'][:10]} 모의투자 포트폴리오 ({v['days']}거래일째)", "", *compare.markdown(v.get("compare")), "",
           *markdown(v["plan"], v["progress"]), "", *crash.markdown(v["crash"]), "", *ready.markdown(v["ready"]), "", *v.get("learn", []), "", *(ai_book.markdown(v["ai"]) if v.get("ai") else []), "", *limits.markdown(v["limits"]), "", "### 네 방식 순위", "",
           "| 방식 | 매매 손익 | 평가 금액 | 수익률 | 최대 하락 | 끝난 거래 | 승률 |", "|---|---:|---:|---:|---:|---:|---:|"]
     for b in sorted(v["books"].values(), key=lambda b: -b["stats"]["active"]):
@@ -376,36 +377,45 @@ def main():
         v["ai"] = ai_book.step(STATE.parent / "learn", STATE.parent / "ai.json", cfg)
     except Exception as e:  # AI 계좌가 실패해도 네 방식은 계속. 다음 실행 때 이어서 처리
         warn.append(f"AI 가상 계좌를 이번에는 처리하지 못했어요 ({type(e).__name__})")
-    try:
-        members = {"KR": pool, "US": [s for s in record.US_WATCH if s != "QQQ"]}
-        acc = wall.step(STATE.parent / "wall.json", cfg, data, lambda d: fx_on(fx, d), members, state["last"],
-                        lambda: watch or load_daily({s: s for s in members["US"]}, data_from, []))
-        v["wall"] = wall.view(acc, {**state["names"], **names}, cfg)
-        write(STATE.parent / "wall.json", acc)
-    except Exception as e:  # 위원회 계좌가 실패해도 네 방식은 계속. 다음 실행 때 이어서 처리
-        warn.append(f"월가 위원회 계좌를 이번에는 처리하지 못했어요 ({type(e).__name__})")
-    try:
-        state["mix"] = mix.step(copy.deepcopy(state.get("mix") or mix.new(cfg)), cfg, data, lambda d: fx_on(fx, d), state["last"], [c for c in pool if c in data])
-        v["mix"] = mix.view(state["mix"], {**state["names"], **names})
-    except Exception as e:
-        warn.append(f"80:20 계좌를 이번에는 처리하지 못했어요 ({type(e).__name__})")
-    try:
-        state["trend"] = trend.step(copy.deepcopy(state.get("trend") or trend.new()), cfg, data, lambda d: fx_on(fx, d), state["last"])
-        v["trend"] = trend.view(state["trend"])
-    except Exception as e:
-        warn.append(f"지수 추세 계좌를 이번에는 처리하지 못했어요 ({type(e).__name__})")
-    try:
-        members = {"KR": pool, "US": [s for s in record.US_WATCH if s != "QQQ"]}
-        state["vwap"] = vwap.step(copy.deepcopy(state.get("vwap") or vwap.new()), cfg, data, members, lambda d: fx_on(fx, d), state["last"],
-                                  lambda: watch or load_daily({s: s for s in members["US"]}, data_from, []),
-                                  lambda: {s: history(s, None, period="7d", interval="1m") for s in vwap.FAST_SYMS})
-        v["vwap"] = vwap.view(state["vwap"], {**state["names"], **names}, cfg)
-    except Exception as e:
-        warn.append(f"영상 방법 계좌를 이번에는 처리하지 못했어요 ({type(e).__name__})")
+    extra = cfg.get("추가_계좌", [])
+    if "월가" in extra:
+        try:
+            members = {"KR": pool, "US": [s for s in record.US_WATCH if s != "QQQ"]}
+            acc = wall.step(STATE.parent / "wall.json", cfg, data, lambda d: fx_on(fx, d), members, state["last"],
+                            lambda: watch or load_daily({s: s for s in members["US"]}, data_from, []))
+            v["wall"] = wall.view(acc, {**state["names"], **names}, cfg)
+            write(STATE.parent / "wall.json", acc)
+        except Exception as e:  # 위원회 계좌가 실패해도 네 방식은 계속. 다음 실행 때 이어서 처리
+            warn.append(f"월가 위원회 계좌를 이번에는 처리하지 못했어요 ({type(e).__name__})")
+    if "80:20" in extra:
+        try:
+            state["mix"] = mix.step(copy.deepcopy(state.get("mix") or mix.new(cfg)), cfg, data, lambda d: fx_on(fx, d), state["last"], [c for c in pool if c in data])
+            v["mix"] = mix.view(state["mix"], {**state["names"], **names})
+        except Exception as e:
+            warn.append(f"80:20 계좌를 이번에는 처리하지 못했어요 ({type(e).__name__})")
+    if "지수 추세" in extra:
+        try:
+            state["trend"] = trend.step(copy.deepcopy(state.get("trend") or trend.new()), cfg, data, lambda d: fx_on(fx, d), state["last"])
+            v["trend"] = trend.view(state["trend"])
+        except Exception as e:
+            warn.append(f"지수 추세 계좌를 이번에는 처리하지 못했어요 ({type(e).__name__})")
+    if "영상" in extra:
+        try:
+            members = {"KR": pool, "US": [s for s in record.US_WATCH if s != "QQQ"]}
+            state["vwap"] = vwap.step(copy.deepcopy(state.get("vwap") or vwap.new()), cfg, data, members, lambda d: fx_on(fx, d), state["last"],
+                                      lambda: watch or load_daily({s: s for s in members["US"]}, data_from, []),
+                                      lambda: {s: history(s, None, period="7d", interval="1m") for s in vwap.FAST_SYMS})
+            v["vwap"] = vwap.view(state["vwap"], {**state["names"], **names}, cfg)
+        except Exception as e:
+            warn.append(f"영상 방법 계좌를 이번에는 처리하지 못했어요 ({type(e).__name__})")
     try:
         what_if(v, data, cfg)
     except Exception as e:
         warn.append(f"미리 해 보는 계산을 이번에는 건너뛰었어요 ({type(e).__name__})")
+    try:
+        v["compare"] = compare.build(cfg, state, v, data, lambda d: fx_on(fx, d))
+    except Exception as e:
+        warn.append(f"한눈에 비교를 이번에는 만들지 못했어요 ({type(e).__name__})")
     save_charts(state, data, m5)
     before = state.get("reported", "")
     if state["last"]["US"] > before:  # 하루 한 번, 미국장까지 끝난 아침에 보고

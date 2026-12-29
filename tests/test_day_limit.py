@@ -62,6 +62,7 @@ def test_twin_runs_side_by_side(fake, monkeypatch):
     v = json.loads(bot.VIEW.read_text())["limits"]; assert "막은 매수가" in v["say"] and "하루 손실 한도 비교" in bot.REPORT.read_text()
 
 def test_changing_limit_restarts_from_same_line():
+    CFG = copy.deepcopy(globals()['CFG']); CFG['위험관리']['비교할_하루_손실_비율'] = .02
     s = {"books": {k: engine.new_book(CFG) for k in engine.BOOKS}}; _, t = limits.start(CFG, s); t["hoffman"]["cash"]["KR"] = 0
     assert limits.start(CFG, s)[1]["hoffman"]["cash"]["KR"] == 0
     c = copy.deepcopy(CFG); c["위험관리"]["비교할_하루_손실_비율"] = .01; assert limits.start(c, s)[1]["hoffman"]["cash"]["KR"] == 1e7

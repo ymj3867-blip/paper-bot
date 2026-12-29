@@ -31,7 +31,7 @@ def crossed(b, i):
 
 
 def new():
-    return {"start": START, "since": None, "cash": {m: START / 2 for m in BENCH}, "positions": [], "orders": [], "trades": [],
+    return {"v": 2, "start": START, "since": None, "cash": {m: START / 2 for m in BENCH}, "positions": [], "orders": [], "trades": [],
             "equity": [], "last": {}, "log": [], "bench": {}, "fast": {"cash": START, "since": None, "last": "", "equity": [], "trades": []}}
 
 
@@ -138,6 +138,8 @@ def fast_process(acc, cfg, minute, last):
 
 
 def step(acc, cfg, data, pool, fx, last, load, minute):
+    if acc.get("v") != 2:  # 국내 주식에 환율이 섞였던 기록은 버리고 새로 시작
+        acc = {**new(), "fast": acc["fast"]}
     if last["US"] > acc["last"].get("US", ""):
         data = {**load(), **data}
         fast_process(acc, cfg, minute(), last["US"])
@@ -147,7 +149,7 @@ def step(acc, cfg, data, pool, fx, last, load, minute):
         after = acc["last"].get(m)
         todo += [(d, m) for d in (days[-1:] if after is None else [d for d in days if d > after])]
     for d, m in sorted(todo):
-        process(acc, cfg, m, d, data, pool[m], fx(d))
+        process(acc, cfg, m, d, data, pool[m], fx(d) if m == "US" else 1.0)
     return acc
 
 

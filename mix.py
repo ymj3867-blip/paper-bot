@@ -23,7 +23,7 @@ def swing_cfg(cfg):
 
 
 def new(cfg):
-    return {"start": START, "since": None, "last": {}, "equity": [], "log": [],
+    return {"v": 2, "start": START, "since": None, "last": {}, "equity": [], "log": [],
             "hold": {m: {"cash": LONG / 2, "qty": 0.0, "now": LONG / 2} for m in BENCH}, "book": new_book(swing_cfg(cfg))}
 
 
@@ -54,13 +54,15 @@ def process(acc, cfg, mkt, date, data, fx, pool, live=True):
 
 
 def step(acc, cfg, data, fx, last, pool):
+    if acc.get("v") != 2:  # 국내 주식에 환율이 섞였던 기록은 버리고 새로 시작
+        acc = new(cfg)
     todo = []
     for m, sym in BENCH.items():
         days = [d for d in data[sym].idx if d <= last[m]] if sym in data else []
         after = acc["last"].get(m)
         todo += [(d, m) for d in (days[-1:] if after is None else [d for d in days if d > after])]
     for d, m in sorted(todo):
-        process(acc, cfg, m, d, data, fx(d), pool)
+        process(acc, cfg, m, d, data, fx(d) if m == "US" else 1.0, pool)
     return acc
 
 
