@@ -3,13 +3,24 @@ from datetime import timedelta
 import pandas as pd
 from engine import BOOKS, leaders, won
 
-GOAL_DAYS, GOAL_TRADES = 20, 30
+GOAL_DAYS, GOAL_TRADES = 247, 30  # 2026-12-29부터 2027년 말까지 약 1년
 DAY = "월화수목금토일"
 WEEKS = [
     ("제대로 돌아가는지 확인", ["매일 아침 보고가 오는지 보기", "과거 시험 한 번 돌리기", "네 방식의 매수·매도 규칙 차이 읽기"]),
     ("매수 근거 익히기", ["매수 대기 종목 차트를 먼저 보고 나라면 살지 적기", "봇의 근거와 내 생각 비교하기"]),
     ("손실 원인 모으기", ["손실 거래마다 '손실 분류' 읽기", "가장 자주 나온 원인 하나 고르기"]),
-    ("네 방식 비교하기", ["매매 손익, 평균 손익비, 최대 하락 비교", "거래 수가 적은 방식은 판단 미루기", "분석 때 물어볼 것 적기"]),
+    ("중간 점검", ["네 방식의 매매 손익, 평균 손익비, 최대 하락 비교", "거래 수가 적은 방식은 판단 미루기", "규칙은 바꾸지 않고 그대로 두기"]),
+    ("시장이 바뀔 때 보기", ["오르는 날과 내리는 날에 어느 방식이 강한지 보기", "그냥 보유한 것과 비교하기"]),
+    ("비용 확인하기", ["단타에서 수수료와 세금이 얼마나 나가는지 보기", "스윙과 단타 성적 따로 비교하기"]),
+    ("한 달 전과 비교하기", ["첫 달 1등이 둘째 달에도 1등인지 보기", "자주 나온 손실 원인이 그대로인지 보기"]),
+    ("분석 준비", ["네 방식 비교", "분석 때 물어볼 것 적기"]),
+]
+# 9주차부터는 네 가지 점검을 돌아가며 반복
+LATER = [
+    ("손실 원인 점검", ["최근 손실 거래의 원인 세 가지 고르기", "지난달과 달라졌는지 보기"]),
+    ("시장 흐름 점검", ["오르는 장과 내리는 장에서 어느 방식이 강한지 보기", "그냥 보유한 것과 비교하기"]),
+    ("설정 점검", ["실적 발표일 같은 일정 config.json에 넣기", "빠진 날이 없는지 진행상황에서 보기"]),
+    ("네 방식 순위 점검", ["매매 손익과 최대 하락 비교", "계속할지, 끊을지, 분석을 받을지 정하기"]),
 ]
 
 
@@ -108,7 +119,7 @@ def build(cfg, state, data, now, names, warnings):
         week.append({"date": label(d), "status": status,
                      "market": "국내·미국" if kr and us else "국내만" if kr else "미국만" if us else "둘 다 휴장",
                      "items": items})
-    theme, goals = WEEKS[week_no] if week_no < len(WEEKS) else ("결과 분석과 대비책", ["1등 방식과 손실 원인 정리", "대비책을 새 방식으로 추가해 비교"])
+    theme, goals = WEEKS[week_no] if week_no < len(WEEKS) else LATER[(week_no - len(WEEKS)) % len(LATER)]
 
     return {"day": label(day), "date": day, "today": today, "alerts": alerts, "orders": list(orders.values()),
             "manage": [{"book": BOOKS[k]["name"], "rows": v} for k, v in manage.items()],
@@ -118,7 +129,7 @@ def build(cfg, state, data, now, names, warnings):
 
 
 def progress(cfg, state, now, count, warnings):
-    """20거래일 모의투자가 어디까지 왔는지."""
+    """모의투자가 목표 거래일 중 어디까지 왔는지."""
     start = state["started"]
     missed, d = [], start
     last = max(state["last"].values())
@@ -138,10 +149,10 @@ def progress(cfg, state, now, count, warnings):
     steps = [("첫 기록 남기기", count >= 1, "완료" if count else "첫 실행 대기"),
              ("과거 시험 돌리기", state.get("backtest", False), "완료" if state.get("backtest") else "Actions에서 날짜를 넣고 실행"),
              ("1주차: 5거래일 기록", count >= 5, f"{min(count, 5)}/5일"),
-             ("절반: 10거래일 기록", count >= 10, f"{min(count, 10)}/10일"),
-             (f"목표: {GOAL_DAYS}거래일 기록", count >= GOAL_DAYS, f"{min(count, GOAL_DAYS)}/{GOAL_DAYS}일"),
+             *[(f"{t}: {n}거래일 기록", count >= n, f"{min(count, n)}/{n}일") for t, n in (("1달", 20), ("3달", 60), ("6달", 123))],
+             (f"1년: {GOAL_DAYS}거래일 기록", count >= GOAL_DAYS, f"{min(count, GOAL_DAYS)}/{GOAL_DAYS}일"),
              (f"방식마다 거래 {GOAL_TRADES}회", low >= GOAL_TRADES, f"가장 적은 방식 {low}회"),
-             ("1등 선정과 손실 분석", False, "20거래일이 차면 Claude 채팅에서 진행")]
+             ("1등 선정과 손실 분석", False, "원할 때 Claude 채팅에서 진행")]
     return {"days": count, "goal": GOAL_DAYS, "finish": label(finish) if left else None, "started": label(start),
             "steps": [{"name": a, "done": bool(b), "note": c} for a, b, c in steps], "trades": trades,
             "health": {"KR": label(state["last"]["KR"]), "US": label(state["last"]["US"]), "missed": missed[-10:],
@@ -151,7 +162,7 @@ def progress(cfg, state, now, count, warnings):
 def markdown(p, g):
     bar = "■" * round(g["days"] / g["goal"] * 10) if g["days"] < g["goal"] else "■" * 10
     md = ["### 진행상황", f"{bar.ljust(10, '□')} **{min(g['days'], g['goal'])}/{g['goal']}거래일**"
-          + (f" · 예상 종료 {g['finish']}" if g["finish"] else " · 목표를 채웠어요. Claude 채팅에서 분석을 시작하세요")]
+          + (f" · 예상 종료 {g['finish']}" if g["finish"] else " · 목표를 채웠어요. 계속 돌려도 괜찮아요")]
     md += [f"- [{'x' if s['done'] else ' '}] {s['name']} ({s['note']})" for s in g["steps"]]
     if g["health"]["missed_n"]:
         md.append(f"- 시세가 없어 빠진 날: {', '.join(g['health']['missed'])}")

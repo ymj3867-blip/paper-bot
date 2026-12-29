@@ -45,7 +45,7 @@ def picture(books, start, path):
         if not font:
             return False
         plt.rcParams.update({"font.family": font, "axes.unicode_minus": False})
-        data = rows(books, start)
+        data = rows(books, start)[-60:]
         if not data:
             return False
         fig, axes = plt.subplots(4, 1, figsize=(8, 10), sharex=True, sharey=True, layout="constrained")
@@ -66,7 +66,7 @@ def picture(books, start, path):
             ax.tick_params(length=0, colors="#666666")
         step = max(1, len(data) // 8)
         axes[-1].set_xticks(range(0, len(data), step), [d[5:] for d, _ in data][::step])
-        fig.suptitle("하루 손익 (빨강: 번 날, 파랑: 잃은 날)", x=0.01, ha="left", fontsize=15)
+        fig.suptitle("하루 손익, 최근 60거래일 (빨강: 번 날, 파랑: 잃은 날)", x=0.01, ha="left", fontsize=15)
         path.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(path, dpi=110)
         plt.close(fig)

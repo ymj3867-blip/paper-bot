@@ -78,7 +78,7 @@ function planPage(app,p){
  card(app,"이번 주 목표",w.goals.map((t,i)=>check("w"+w.no+"-"+i,t)));app.append($("p","sub","체크 표시는 이 휴대폰에만 저장돼요."))}
 function dailyPage(app,D){
  const K=Object.keys(D.books),rows=new Map();for(const k of K){let b=D.start;for(const[d,v]of D.books[k].equity){if(!rows.has(d))rows.set(d,{});rows.get(d)[k]=[v-b,v];b=v}}
- const R=[...rows].sort((a,b)=>a[0]<b[0]?-1:1);app.append($("h2","","네 방식 하루 손익 비교"),$("p","sub","0보다 위(빨강)면 번 날, 아래(파랑)면 잃은 날이에요. 네 그래프의 눈금은 같습니다. 막대를 누르면 그날 숫자가 나와요."));
+ const R=[...rows].sort((a,b)=>a[0]<b[0]?-1:1).slice(-60);app.append($("h2","","네 방식 하루 손익 비교"),$("p","sub","0보다 위(빨강)면 번 날, 아래(파랑)면 잃은 날이에요. 네 그래프의 눈금은 같습니다. 막대를 누르면 그날 숫자가 나와요. 최근 60거래일을 보여 주고, 누적은 시작부터 전부 더한 값이에요."));
  if(!R.length){app.append($("p","sub","아직 기록이 없어요."));return}
  const top=Math.max(1,...R.flatMap(r=>Object.values(r[1]).map(x=>Math.abs(x[0]))))*1.08,N="http://www.w3.org/2000/svg",W=340,H=120,Z=H/2,n=Math.max(R.length,8),w=(W-44)/n;
  const E=(t,a,x)=>{const e=document.createElementNS(N,t);for(const k in a)e.setAttribute(k,a[k]);if(x)e.textContent=x;return e},tips=[],cur=[];
@@ -97,7 +97,7 @@ function dailyPage(app,D){
  line("시작",()=>$("td","",D.start.toLocaleString("ko-KR")));c.append(t);app.append(c,$("p","sub","굵은 숫자는 그날 번 돈(+)과 잃은 돈(-), 아래는 그걸 더한 내 자본(원)이에요. 장기 보유분의 오르내림도 들어 있고, 그 부분은 네 방식이 똑같습니다."))}
 function meter(v,max,c){const b=$("div","bar"),f=$("div");f.style.width=Math.min(100,v/max*100)+"%";f.style.background=c;b.append(f);return b}
 function progressPage(app,g){
- app.append($("h2","","모의투자 진행상황"),$("div","big",Math.min(g.days,g.goal)+" / "+g.goal+"거래일"),meter(g.days,g.goal,"var(--ink)"),$("div","sub",g.started+" 시작 · "+(g.finish?"예상 종료 "+g.finish:"목표를 채웠어요. Claude 채팅에서 분석을 시작하세요")));
+ app.append($("h2","","모의투자 진행상황"),$("div","big",Math.min(g.days,g.goal)+" / "+g.goal+"거래일"),meter(g.days,g.goal,"var(--ink)"),$("div","sub",g.started+" 시작 · "+(g.finish?"예상 종료 "+g.finish:"목표를 채웠어요. 계속 돌려도 괜찮아요")));
  card(app,"단계",g.steps.map(s=>{const d=$("div","step"),r=$("div");r.append($("div","",s.name),$("div","sub",s.note));d.append($("span","",s.done?"✓":"○"),r);return d}));
  card(app,"방식별 거래 수",g.trades.map(t=>{const d=$("div");d.style.padding="8px 0";const h=$("div","row");h.style.cssText="margin:0;justify-content:space-between";h.append($("span","",t.name),$("b","",t.n+" / "+t.goal+"회"));d.append(h,meter(t.n,t.goal,`var(${COL[t.key]})`),$("div","sub","스윙 "+t.swing+"회 · 단타 "+t.day+"회"));return d}));
  app.append($("p","sub","30회는 최소한의 기준이에요. 못 채운 방식은 1등이어도 운일 수 있습니다."));
