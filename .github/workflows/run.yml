@@ -1,0 +1,63 @@
+name: 모의투자 실행
+on:
+  schedule:
+    - cron: "47 7 * * 1-5"
+    - cron: "23 22 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      backtest:
+        description: "과거 시험 시작일 (예: 2021-01-01). 비워 두면 평소처럼 실행"
+        required: false
+        default: ""
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: paper-bot
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: 압축 파일 풀기
+        run: |
+          for z in *.zip; do
+            [ -f "$z" ] || continue
+            rm -rf /tmp/x && unzip -q "$z" -d /tmp/x
+            rm -rf /tmp/x/paper-bot/.github
+            cp -r /tmp/x/paper-bot/. .
+            git rm -q "$z"
+            git add -A
+            git config user.name "paper-bot"
+            git config user.email "actions@users.noreply.github.com"
+            git commit -q -m "파일 풀기" && git push
+          done
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: sudo apt-get install -y -q fonts-nanum || true
+      - name: 실행
+        env:
+          BACKTEST: ${{ inputs.backtest }}
+        run: |
+          if [ -n "$BACKTEST" ]; then python bot.py --backtest "$BACKTEST"; else python bot.py; fi
+      - name: 기록 저장
+        run: |
+          git config user.name "paper-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data docs
+          git diff --cached --quiet || (git commit -m "모의투자 기록 갱신" && git push)
+      - name: 매일 포트폴리오 보내기
+        if: hashFiles('report.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh issue list --state open --search "모의투자 일일 포트폴리오 in:title" --json number -q '.[0].number // empty')
+          if [ -z "$n" ]; then
+            gh issue create --title "모의투자 일일 포트폴리오" --body-file report.md --assignee "$GITHUB_REPOSITORY_OWNER"
+          else
+            gh issue comment "$n" --body-file report.md
+          fi
