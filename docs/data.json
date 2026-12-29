@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-29 19:01",
+ "updated": "2026-12-29 19:15",
  "start": 20000000,
  "note": "",
  "started": "2026-12-29",
@@ -460,7 +460,7 @@
   ],
   [
    "2026-12-29",
-   20162336
+   20160836
   ]
  ],
  "plan": {
@@ -561,7 +561,7 @@
  "progress": {
   "days": 1,
   "goal": 247,
-  "finish": "12/30(목)",
+  "finish": "2027년 12/30(목)",
   "started": "12/29(화)",
   "steps": [
    {
@@ -651,5 +651,147 @@
    "missed_n": 0,
    "warnings": 0
   }
- }
+ },
+ "ready": [
+  {
+   "key": "hoffman",
+   "name": "호프먼 원래 방식",
+   "score": 0,
+   "passed": 0,
+   "luck": null,
+   "verdict": "아직 실전 불가",
+   "rules": [
+    {
+     "name": "기록 기간",
+     "ok": false,
+     "note": "1/100거래일"
+    },
+    {
+     "name": "거래 수",
+     "ok": false,
+     "note": "2/100번"
+    },
+    {
+     "name": "우연이 아니라는 근거",
+     "ok": false,
+     "note": "거래 30번부터 판단"
+    },
+    {
+     "name": "그냥 보유보다 나음",
+     "ok": false,
+     "note": "-0.79%p · 거래 30번부터 판단"
+    },
+    {
+     "name": "최대 하락",
+     "ok": false,
+     "note": "-0.02% (한도 -10%) · 거래 30번부터 판단"
+    }
+   ]
+  },
+  {
+   "key": "jeafx",
+   "name": "JeaFX 원래 방식",
+   "score": 0,
+   "passed": 0,
+   "luck": null,
+   "verdict": "아직 실전 불가",
+   "rules": [
+    {
+     "name": "기록 기간",
+     "ok": false,
+     "note": "1/100거래일"
+    },
+    {
+     "name": "거래 수",
+     "ok": false,
+     "note": "0/100번"
+    },
+    {
+     "name": "우연이 아니라는 근거",
+     "ok": false,
+     "note": "거래 30번부터 판단"
+    },
+    {
+     "name": "그냥 보유보다 나음",
+     "ok": false,
+     "note": "-0.82%p · 거래 30번부터 판단"
+    },
+    {
+     "name": "최대 하락",
+     "ok": false,
+     "note": "-0.02% (한도 -10%) · 거래 30번부터 판단"
+    }
+   ]
+  },
+  {
+   "key": "hoffman_my",
+   "name": "호프먼 + 내 매도",
+   "score": 0,
+   "passed": 0,
+   "luck": null,
+   "verdict": "아직 실전 불가",
+   "rules": [
+    {
+     "name": "기록 기간",
+     "ok": false,
+     "note": "1/100거래일"
+    },
+    {
+     "name": "거래 수",
+     "ok": false,
+     "note": "2/100번"
+    },
+    {
+     "name": "우연이 아니라는 근거",
+     "ok": false,
+     "note": "거래 30번부터 판단"
+    },
+    {
+     "name": "그냥 보유보다 나음",
+     "ok": false,
+     "note": "-0.61%p · 거래 30번부터 판단"
+    },
+    {
+     "name": "최대 하락",
+     "ok": false,
+     "note": "-0.02% (한도 -10%) · 거래 30번부터 판단"
+    }
+   ]
+  },
+  {
+   "key": "jeafx_my",
+   "name": "JeaFX + 내 매도",
+   "score": 0,
+   "passed": 0,
+   "luck": null,
+   "verdict": "아직 실전 불가",
+   "rules": [
+    {
+     "name": "기록 기간",
+     "ok": false,
+     "note": "1/100거래일"
+    },
+    {
+     "name": "거래 수",
+     "ok": false,
+     "note": "0/100번"
+    },
+    {
+     "name": "우연이 아니라는 근거",
+     "ok": false,
+     "note": "거래 30번부터 판단"
+    },
+    {
+     "name": "그냥 보유보다 나음",
+     "ok": false,
+     "note": "-0.82%p · 거래 30번부터 판단"
+    },
+    {
+     "name": "최대 하락",
+     "ok": false,
+     "note": "-0.02% (한도 -10%) · 거래 30번부터 판단"
+    }
+   ]
+  }
+ ]
 }
