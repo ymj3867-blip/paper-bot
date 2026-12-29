@@ -153,7 +153,7 @@ def progress(cfg, state, now, count, warnings):
              (f"1년: {GOAL_DAYS}거래일 기록", count >= GOAL_DAYS, f"{min(count, GOAL_DAYS)}/{GOAL_DAYS}일"),
              (f"방식마다 거래 {GOAL_TRADES}회", low >= GOAL_TRADES, f"가장 적은 방식 {low}회"),
              ("1등 선정과 손실 분석", False, "원할 때 Claude 채팅에서 진행")]
-    return {"days": count, "goal": GOAL_DAYS, "finish": label(finish) if left else None, "started": label(start),
+    return {"days": count, "goal": GOAL_DAYS, "finish": f"{finish[:4]}년 {label(finish)}" if left else None, "started": label(start),
             "steps": [{"name": a, "done": bool(b), "note": c} for a, b, c in steps], "trades": trades,
             "health": {"KR": label(state["last"]["KR"]), "US": label(state["last"]["US"]), "missed": missed[-10:],
                        "missed_n": len(missed), "warnings": len(warnings)}}

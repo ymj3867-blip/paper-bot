@@ -175,3 +175,16 @@ def test_daily_adds_up_to_capital(tmp_path):
     r = daily.rows(b, 20000000)
     assert [x["hoffman"] for _, x in r] == [(100000, 20100000), (-150000, 19950000), (0, 19950000)]
     assert "**-150,000**<br>19,950,000원" in "\n".join(daily.markdown(b, 20000000, None))
+
+def test_ready_score():
+    import ready
+    r = np.random.default_rng(1)
+    mk = lambda mean, n: {"trades": [{"kind": "day", "in": str(d), "R": float(x)} for d, x in zip(pd.date_range("2027-01-01", periods=n).date, r.normal(mean, 1, n))]}
+    st = {"ret": 5.0, "mdd": -4.0}
+    go = lambda b, days=120, hold=1.0, s=st: ready.check(dict.fromkeys(engine.BOOKS, b), dict.fromkeys(engine.BOOKS, s), days, hold)[0]
+    good = go(mk(.6, 120)); assert good["score"] == 100 and good["passed"] == 5 and "검토" in good["verdict"]
+    lucky = go(mk(0, 120)); assert lucky["passed"] == 4 and "불가" in lucky["verdict"]
+    first = go(mk(2, 2), days=1); assert first["luck"] is None and first["score"] <= 1 and first["passed"] == 0
+    assert go(mk(.6, 120), hold=9.0)["passed"] == 4 and go(mk(.6, 120), s={"ret": 5.0, "mdd": -15.0})["passed"] == 4
+    # 실력이 전혀 없을 때 '우연이 아님'으로 잘못 통과하는 비율
+    wrong = np.mean([ready.not_luck(mk(0, 100)["trades"], 1000) >= 97.5 for _ in range(300)]); print("오판", wrong); assert wrong < .06

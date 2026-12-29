@@ -12,6 +12,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 import pandas as pd
 import daily
+import ready
 from engine import BOOKS, new_book, process_day, stats
 from plan import build, markdown
 from strategies import Bars, won
@@ -199,7 +200,7 @@ def report(v, state):
     name = lambda s: v["names"].get(s, s)
     pct = lambda x: "-" if x is None else f"{x:+.2f}%"
     md = [f"## {v['updated'][:10]} 모의투자 포트폴리오 ({v['days']}거래일째)", "",
-          *markdown(v["plan"], v["progress"]), "", "### 네 방식 순위", "",
+          *markdown(v["plan"], v["progress"]), "", *ready.markdown(v["ready"]), "", "### 네 방식 순위", "",
           "| 방식 | 매매 손익 | 평가 금액 | 수익률 | 최대 하락 | 끝난 거래 | 승률 |", "|---|---:|---:|---:|---:|---:|---:|"]
     for b in sorted(v["books"].values(), key=lambda b: -b["stats"]["active"]):
         s = b["stats"]
@@ -289,6 +290,8 @@ def main():
     state["backtest"] = BT.exists()
     v["plan"], v["progress"] = build(cfg, state, data, datetime.now(KST), {c: names[c] for c in pool}, warn)
     v["days"] = v["progress"]["days"]
+    hold = round((v["bench"][-1][1] / v["start"] - 1) * 100, 2) if v["bench"] else None
+    v["ready"] = ready.check(state["books"], {k: b["stats"] for k, b in v["books"].items()}, v["days"], hold)
     save_charts(state, data, m5)
     before = state.get("reported", "")
     if state["last"]["US"] > before:  # 하루 한 번, 미국장까지 끝난 아침에 보고
