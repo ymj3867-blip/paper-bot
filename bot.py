@@ -12,7 +12,9 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 import pandas as pd
 import daily
+import learn
 import ready
+import record
 from engine import BOOKS, new_book, process_day, stats
 from plan import build, markdown
 from strategies import Bars, won
@@ -132,7 +134,7 @@ def benchmark(data, fx, dates, start_money, cfg):
     return out
 
 
-def run(cfg, state, data, fx, names, until, m5=None, live=True, pool=None):
+def run(cfg, state, data, fx, names, until, m5=None, live=True, pool=None, rec=None):
     kr = [c for c in (pool or names) if c in data]  # 새로 살 수 있는 후보
     m5 = {c: x for c, x in (m5 or {}).items() if c in kr}
     us = cfg["종목"]["미국_추세매매"]
@@ -141,7 +143,12 @@ def run(cfg, state, data, fx, names, until, m5=None, live=True, pool=None):
     for date, mkt in sorted(days):
         rate = fx_on(fx, date) if mkt == "US" else 1.0
         for key, meta in BOOKS.items():
+            waiting = rec.before(state["books"][key], mkt) if rec else None
             process_day(state["books"][key], meta, cfg, mkt, date, data, rate, kr, m5, live)
+            if rec:
+                rec.after(state["books"][key], key, waiting, mkt, date, data)
+        if rec:
+            rec.days.append((date, mkt))
         state["last"][mkt] = date
         state["runs"].setdefault(date, {})[mkt] = True
     return len(days)
@@ -155,7 +162,7 @@ def view(cfg, state, data, fx, names, warn, note=""):
         books[key] = {"name": meta["name"], "stats": stats(b, start), "equity": b["equity"],
             "positions": [{"sym": p["sym"], "kind": p["kind"], "date": p["date"], "entry": p["entry"],
                            "last": p["last"], "stop": p["stop"], "target": p["target"], "stop0": p["stop0"],
-                           "why": p["why"], "log": p["log"], "exit": p["exit"], "rsi": p.get("rsi"), "half": p["half"],
+                           "why": p["why"], "log": p["log"], "exit": p["exit"], "half": p["half"],
                            "value": round(p["qty"] * p["last"] * p["fx"]), "mkt": p["mkt"],
                            "pnl": round(p["back"] + p["qty"] * p["last"] * p["fx"] - p["cost"])}
                           for p in b["positions"]],
@@ -200,7 +207,7 @@ def report(v, state):
     name = lambda s: v["names"].get(s, s)
     pct = lambda x: "-" if x is None else f"{x:+.2f}%"
     md = [f"## {v['updated'][:10]} 모의투자 포트폴리오 ({v['days']}거래일째)", "",
-          *markdown(v["plan"], v["progress"]), "", *ready.markdown(v["ready"]), "", "### 네 방식 순위", "",
+          *markdown(v["plan"], v["progress"]), "", *ready.markdown(v["ready"]), "", *v.get("learn", []), "", "### 네 방식 순위", "",
           "| 방식 | 매매 손익 | 평가 금액 | 수익률 | 최대 하락 | 끝난 거래 | 승률 |", "|---|---:|---:|---:|---:|---:|---:|"]
     for b in sorted(v["books"].values(), key=lambda b: -b["stats"]["active"]):
         s = b["stats"]
@@ -285,7 +292,13 @@ def main():
         print("백테스트 완료")
         return
     m5 = load_m5(list(names), warn) if cfg["단타"]["사용"] else None
-    n = run(cfg, state, data, fx, names, until, m5, pool=pool)
+    rec = record.Recorder(cfg)
+    n = run(cfg, state, data, fx, names, until, m5, pool=pool, rec=rec)
+    # 여기서부터는 학습용 기록. 매매가 다 끝난 뒤라 결과에 영향을 주지 않음
+    watch = (load_daily({s: s for s in record.US_WATCH}, data_from, [])
+             if any(m == "US" for _, m in rec.days) else {})
+    if rec.save(STATE.parent / "learn", data, watch, {**state["names"], **names}, pool, m5, until["KR"]):
+        warn.append(f"학습용 기록 일부를 저장하지 못했어요 ({', '.join(rec.errors)})")
     v = view(cfg, state, data, fx, names, warn)
     state["backtest"] = BT.exists()
     v["plan"], v["progress"] = build(cfg, state, data, datetime.now(KST), {c: names[c] for c in pool}, warn)
@@ -295,6 +308,10 @@ def main():
     save_charts(state, data, m5)
     before = state.get("reported", "")
     if state["last"]["US"] > before:  # 하루 한 번, 미국장까지 끝난 아침에 보고
+        try:
+            v["learn"] = learn.markdown(learn.analyse(STATE.parent / "learn", state["books"], cfg, state["last"]["US"]))
+        except Exception as e:  # 학습이 실패해도 모의투자와 보고는 계속
+            v["learn"] = ["### 학습 진행", "", f"- 이번에는 계산하지 못했어요 ({type(e).__name__}: {e})"]
         REPORT.write_text(report(v, state), encoding="utf-8")
         state["reported"] = state["last"]["US"]
         for b in state["books"].values():

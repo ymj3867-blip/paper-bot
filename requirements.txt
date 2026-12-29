@@ -3,3 +3,4 @@ numpy
 yfinance
 finance-datareader
 matplotlib
+scikit-learn
