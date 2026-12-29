@@ -1,0 +1,36 @@
+{
+ "rules": "1ad094ac057ab429",
+ "markets": {
+  "KR": {
+   "stage": "wait",
+   "attempt": 1,
+   "looks": [],
+   "last": "",
+   "opened": null,
+   "cash": 10000000,
+   "positions": [],
+   "pendings": [],
+   "trades": [],
+   "equity": [],
+   "bench": [],
+   "peak": 10000000,
+   "final": []
+  },
+  "US": {
+   "stage": "wait",
+   "attempt": 1,
+   "looks": [],
+   "last": "",
+   "opened": null,
+   "cash": 10000000,
+   "positions": [],
+   "pendings": [],
+   "trades": [],
+   "equity": [],
+   "bench": [],
+   "peak": 10000000,
+   "final": []
+  }
+ },
+ "old": []
+}
